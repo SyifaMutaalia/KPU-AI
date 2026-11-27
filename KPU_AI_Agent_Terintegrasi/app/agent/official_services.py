@@ -49,12 +49,11 @@ SERVICES: tuple[Service, ...] = (
             "Berita dan siaran pers terbaru dari KPU RI.",
             (r"berita", r"terbaru", r"siaran pers")),
     Service("JDIH Pemerintah Kabupaten Subang", "https://jdih.subang.go.id/",
-            "Peraturan daerah dan peraturan bupati Subang, termasuk aturan Pilkades secara elektronik (e-voting).",
-            (r"e-?voting", r"evoting", r"pemungutan suara (?:digital|elektronik)", r"pilkades digital",
-             r"pemilihan (?:digital|elektronik)", r"peraturan bupati", r"\bperbup\b", r"\bperda\b")),
+            "Peraturan daerah dan peraturan bupati Subang.",
+            (r"peraturan bupati", r"\bperbup\b", r"\bperda\b")),
     Service("Pemerintah Kabupaten Subang", "https://subang.go.id/",
-            "Portal resmi Pemkab Subang, termasuk informasi Pilkades.",
-            (r"pilkades", r"kepala desa", r"pemkab", r"pemerintah kabupaten subang", r"\bdpmd\b")),
+            "Portal resmi Pemerintah Kabupaten Subang.",
+            (r"pemkab", r"pemerintah kabupaten subang")),
 )
 
 

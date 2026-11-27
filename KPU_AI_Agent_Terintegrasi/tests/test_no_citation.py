@@ -51,9 +51,8 @@ def test_out_of_scope_answer_gets_no_service_links():
     assert result.sources == []
 
 
-def test_match_services_pilkades_points_to_pemkab():
-    assert [s.url for s in match_services("jadwal pilkades subang 2026")] == ["https://subang.go.id/"]
-
+def test_match_services_pilkades_no_longer_points_anywhere():
+    assert match_services("jadwal pilkades subang 2026") == []
 
 def test_event_specific_question_without_year_asks_which_election():
     result = service._answer_core("Siapa ketua KPPS TPS 05 Desa Pagaden?", [])
@@ -79,12 +78,18 @@ def test_follow_up_with_year_in_history_is_not_asked_again():
     assert service._year_in_recent_history(history)
 
 
-def test_e_voting_is_election_topic_and_points_to_subang_jdih():
-    assert service._ELECTION_TERMS.search("bagaimana cara pemungutan suara digital pilkades?")
+def test_pilkades_is_outside_kpu_authority():
+    for q in ("bagaimana cara pemungutan suara digital pilkades?", "kapan pilkades serentak subang?",
+              "syarat calon kepala desa apa saja", "cara e-voting pilkades subang", "pemilihan ketua RT gimana"):
+        assert service.is_non_kpu_election(q), q
+        result = service.answer_question(q, [])
+        assert result.answer == service.NON_KPU_ELECTION_ANSWER and result.sources == [], q
+    # pertanyaan Pemilu/Pilkada (termasuk e-voting Pemilu) dan pertanyaan campuran tetap ditangani agent
+    for q in ("apakah pemilu 2029 pakai e-voting?", "syarat calon bupati", "beda pindah memilih pilkades dan pilkada",
+              "apa itu e-voting"):
+        assert not service.is_non_kpu_election(q), q
     assert service._ELECTION_TERMS.search("apa itu e-voting")
-    urls = [s.url for s in match_services("bagaimana cara e-voting pilkades subang")]
-    assert "https://jdih.subang.go.id/" in urls
-
+    assert not service._ELECTION_TERMS.search("kapan pilkades?")
 
 def test_answer_keeps_both_document_and_web_sources_when_both_cited():
     from app.schemas.chat import Source

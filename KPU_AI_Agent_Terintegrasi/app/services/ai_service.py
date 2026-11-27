@@ -32,6 +32,15 @@ OUT_OF_SCOPE_ANSWER = (
     "saya bantu: \"syarat jadi pemilih\", \"cara pindah TPS\", atau \"isi PKPU tentang "
     "kampanye\"."
 )
+NON_KPU_ELECTION_ANSWER = (
+    "Pertanyaan ini di luar kewenangan KPU, jadi saya tidak dapat menjawabnya. KPU Kabupaten "
+    "Subang hanya menyelenggarakan **Pemilu** (Presiden dan Wakil Presiden, DPR, DPD, dan DPRD) "
+    "serta **Pemilihan** Gubernur dan Bupati. Pemilihan kepala desa (Pilkades), BPD, RT/RW, dan "
+    "pemilihan sejenis diselenggarakan Pemerintah Kabupaten Subang atau desa setempat, sehingga "
+    "silakan tanyakan langsung ke pemerintah desa atau Pemerintah Kabupaten Subang.\n\n"
+    "Saya siap membantu pertanyaan kepemiluan yang menjadi kewenangan KPU, misalnya \"syarat jadi "
+    "pemilih\", \"cara pindah TPS\", atau \"jadwal Pilkada\"."
+)
 GREETING_ANSWER = (
     "Halo! Saya AI Agent informasi kepemiluan KPU Kabupaten Subang. Silakan tanyakan "
     "apa saja seputar pemilu, misalnya syarat menjadi pemilih, cara pindah TPS, atau "
@@ -43,8 +52,8 @@ UNVERIFIED_NOTE = (
 )
 
 _ELECTION_TERMS = re.compile(
-    r"\b(?:tahapan?|kpu|komisi pemilihan umum|pemilu|pemilihan|pilkada|pilkades|kepala desa|pilpres|pileg|"
-    r"pilgub|pilbup|pilwalkot|pilwali|pilkadal|pemilukada|pemira|hak pilih|milih|pemungutan ulang|psu|"
+    r"\b(?:tahapan?|kpu|komisi pemilihan umum|pemilu|pemilihan|pilkada|pilpres|pileg|"
+    r"pilgub|pilbup|pilwalkot|pilwali|pilkadal|pemilukada|hak pilih|milih|pemungutan ulang|psu|"
     r"pemilih|dpt|dptb|dpk|dps|daftar pemilih|tps|pps|ppk|kpps|pkpu|surat suara|"
     r"kampanye|pencalonan|calon|caleg|capres|cawapres|cagub|cawagub|cabup|cawabup|"
     r"peraturan|regulasi|pemungutan|penghitungan suara|rekapitulasi|e-?ppid|jdih|"
@@ -55,7 +64,7 @@ _ELECTION_TERMS = re.compile(
     r"hitung cepat|quick count|sirekap|silon|sipol|pantarlih|coklit|ad ?hoc|"
     r"relawan demokrasi|pemilih pemula|sengketa pemilu|pelanggaran pemilu|"
     r"politik uang|netralitas asn|dana kampanye|alat peraga kampanye|debat kandidat|"
-    r"masa tenang|e-?voting|evoting|pemungutan suara (?:digital|elektronik)|pilkades digital|"
+    r"masa tenang|e-?voting|evoting|pemungutan suara (?:digital|elektronik)|"
     r"pemilihan (?:digital|elektronik)|e-?counting|e-?rekap(?:itulasi)?|"
     r"undang-undang|perbawaslu)\b",
     re.IGNORECASE,
@@ -72,6 +81,27 @@ _ELECTION_EVENT_TERMS = re.compile(
     r"\b(?:pemilu|pemilihan|pilkada|pilpres|pileg|pemilihan umum)\b",
     re.IGNORECASE,
 )
+# Pemilihan yang BUKAN kewenangan KPU (diselenggarakan pemerintah daerah/desa atau lembaga lain).
+_NON_KPU_ELECTION_TERMS = re.compile(
+    r"\b(?:pilkades|pemilihan kepala desa|kepala desa|kades|pilkades (?:digital|elektronik|serentak)|"
+    r"panitia pilkades|calon kades|e-?voting pilkades|pemilihan (?:anggota )?bpd|badan permusyawaratan desa|"
+    r"pemilihan (?:ketua )?(?:rt|rw)|pilrt|pilrw|pemilihan lurah|pemilihan perangkat desa|"
+    r"pemira|pemilihan (?:ketua )?osis|pemilihan rektor|pemilihan ketua (?:umum )?partai|musyawarah desa)\b",
+    re.IGNORECASE,
+)
+# Penanda pemilihan yang memang kewenangan KPU; bila ada, pertanyaan campuran tetap dijawab bagian KPU-nya.
+_KPU_ELECTION_TERMS = re.compile(
+    r"\b(?:kpu|pemilu|pemilihan umum|pilkada|pilpres|pileg|pilgub|pilbup|pilwalkot|pemilukada|"
+    r"presiden|gubernur|bupati|wali ?kota|dprd?|dpd|caleg|capres|cagub|cabup|pkpu)\b",
+    re.IGNORECASE,
+)
+
+
+def is_non_kpu_election(message: str) -> bool:
+    """Pertanyaan hanya tentang pemilihan di luar kewenangan KPU (mis. Pilkades) tanpa menyinggung Pemilu/Pilkada."""
+    return bool(_NON_KPU_ELECTION_TERMS.search(message)) and not _KPU_ELECTION_TERMS.search(message)
+
+
 _TIMELINE_TERMS = re.compile(r"\b(?:tahapan?|jadwal)\b", re.IGNORECASE)
 
 
@@ -407,7 +437,7 @@ def _finalize(answer: str, evidence, question: str) -> AgentResult:
 def answer_question(message: str, history: list[tuple[str, str]]) -> AgentResult:
     """Jawaban agent + tautan layanan resmi KPU/Pemkab yang relevan dengan pertanyaan."""
     result = _answer_core(message, history)
-    if result.answer in (GREETING_ANSWER, OUT_OF_SCOPE_ANSWER, IDENTITY_ANSWER):
+    if result.answer in (GREETING_ANSWER, OUT_OF_SCOPE_ANSWER, IDENTITY_ANSWER, NON_KPU_ELECTION_ANSWER):
         return result
     try:
         from app.agent.official_services import match_services
@@ -424,6 +454,8 @@ def answer_question(message: str, history: list[tuple[str, str]]) -> AgentResult
 def _answer_core(message: str, history: list[tuple[str, str]]) -> AgentResult:
     if _is_nonfactual(message):
         return AgentResult(answer=GREETING_ANSWER, sources=[], grounded=False)
+    if is_non_kpu_election(message):
+        return AgentResult(answer=NON_KPU_ELECTION_ANSWER, sources=[], grounded=False)
     intent = classify_intent(message)
     if intent == "out_of_scope" and _has_relevant_documents(message):
         intent = "election"
