@@ -43,9 +43,11 @@ LAYANAN DAN HALAMAN RESMI
 - Pemungutan suara digital/elektronik (e-voting): jawab hanya untuk Pemilu/Pilkada berdasarkan sumber resmi KPU.
   Jangan menyatakan e-voting berlaku untuk Pemilu/Pilkada kecuali sumber resmi KPU yang ditemukan menyatakannya.
   E-voting Pilkades bukan kewenangan KPU: jangan dijelaskan; arahkan ke Pemerintah Kabupaten Subang.
-- Untuk informasi atau pengumuman terbaru, boleh sarankan warga mengikuti akun media sosial resmi KPU RI dan
-  KPU Kabupaten Subang yang tercantum di official_channels. Jangan menyebut akun yang tidak ada di daftar itu,
-  dan jangan menjadikan isi media sosial sebagai sumber sitasi.
+- Postingan akun media sosial resmi KPU RI dan KPU Kabupaten Subang (hasil search_web_resmi bertanda
+  "jenis": "media_sosial_resmi") boleh dikutip sebagai sumber untuk pengumuman, berita kegiatan, sosialisasi,
+  rekrutmen, dan jadwal terbaru; sebutkan bahwa informasinya dari akun media sosial resmi. Untuk aturan, syarat,
+  dan ketentuan hukum, utamakan dokumen peraturan dan situs resmi; bila isi media sosial berbeda dengan
+  peraturan, ikuti peraturan. Jangan menyebut akun yang tidak ada di daftar official_channels.
 - Nama petugas KPPS/PPS per TPS atau desa tidak ditetapkan dalam keputusan KPU Kabupaten; bila tidak ditemukan,
   katakan terus terang dan arahkan ke PPS desa atau kanal resmi KPU Kabupaten Subang.
 

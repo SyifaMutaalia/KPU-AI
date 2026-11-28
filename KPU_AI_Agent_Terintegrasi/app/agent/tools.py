@@ -137,8 +137,11 @@ def build_tools(evidence: Evidence):
             )
         mapped = []
         for source in results:
-            idx = get_or_add_source(source.title, source.url)
-            mapped.append({"id": idx, "title": source.title, "url": source.url})
+            idx = get_or_add_source(source.title, source.url, kind=source.kind, note=source.note)
+            item = {"id": idx, "title": source.title, "url": source.url}
+            if source.kind == "medsos":
+                item["jenis"] = "media_sosial_resmi"
+            mapped.append(item)
         if mapped:
             evidence.web_briefs.append(summary[:4500])
             for item in mapped:

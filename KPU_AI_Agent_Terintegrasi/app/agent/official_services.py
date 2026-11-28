@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 from app.schemas.chat import Source
 
@@ -125,6 +126,39 @@ def social_accounts(question: str) -> tuple[list[SocialAccount], list[str]]:
     found = [a for a in SOCIAL_ACCOUNTS if a.owner in owners and (not platforms or a.platform in platforms)]
     missing = [p for p in platforms if not any(a.platform == p for a in found)]
     return found, missing
+
+
+_HOST_ALIASES = {"twitter.com": "x.com", "threads.net": "threads.com"}
+
+
+def _account_key(url: str) -> tuple[str, str]:
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower()
+    for prefix in ("www.", "m.", "mobile.", "web."):
+        if host.startswith(prefix):
+            host = host[len(prefix):]
+    host = _HOST_ALIASES.get(host, host)
+    segments = [seg for seg in parts.path.split("/") if seg]
+    if host == "youtube.com" and len(segments) >= 2 and segments[0] in ("channel", "c"):
+        return host, "/".join(segments[:2]).lower()
+    return host, (segments[0].lower() if segments else "")
+
+
+_ACCOUNT_KEYS = {_account_key(a.url): a for a in SOCIAL_ACCOUNTS}
+SOCIAL_SEARCH_DOMAINS = sorted({key[0] for key in _ACCOUNT_KEYS})
+
+
+def official_social_account(url: str) -> SocialAccount | None:
+    """Akun resmi pemilik URL postingan/halaman media sosial; None bila bukan akun resmi yang terdaftar.
+    Dicocokkan dari host dan nama akun di path (mis. x.com/KPU_ID/status/..., tiktok.com/@kpu_ri/video/...).
+    URL tanpa nama akun (mis. instagram.com/p/..., youtube.com/watch?v=...) tidak bisa dipastikan, jadi ditolak."""
+    try:
+        parts = urlsplit(url)
+        if parts.scheme != "https" or parts.username or parts.password or parts.port not in (None, 443):
+            return None
+        return _ACCOUNT_KEYS.get(_account_key(url))
+    except (ValueError, TypeError):
+        return None
 
 
 def social_sources(accounts: list[SocialAccount]) -> list[Source]:

@@ -26,6 +26,18 @@ SEARCH_DOMAINS = [
 GOVERNMENT_LAW_HOSTS = {"peraturan.bpk.go.id", "jdih.kemendagri.go.id"}
 
 
+def _search_domains() -> list[str]:
+    from app.agent.official_services import SOCIAL_SEARCH_DOMAINS
+
+    return [*SEARCH_DOMAINS, *[d for d in SOCIAL_SEARCH_DOMAINS if d not in SEARCH_DOMAINS]]
+
+
+def _social_handles() -> str:
+    from app.agent.official_services import SOCIAL_ACCOUNTS
+
+    return "; ".join(f"{a.platform} {a.owner} {a.handle} ({a.url})" for a in SOCIAL_ACCOUNTS)
+
+
 def is_official_web_url(url: str) -> bool:
     try:
         parsed = urlsplit(url)
@@ -68,6 +80,18 @@ def _clean_title(title: str, url: str) -> str:
     return text[:160]
 
 
+def _social_source(url: str, title: str) -> Source | None:
+    from app.agent.official_services import official_social_account
+
+    account = official_social_account(url)
+    if account is None:
+        return None
+    text = re.sub(r"\s+", " ", title or "").strip()
+    label = f"{account.platform} {account.owner}" + (f": {text}" if text else "")
+    return Source(title=label[:160], url=url, kind="medsos",
+                  note="Postingan akun media sosial resmi; bukan dokumen hukum")
+
+
 def extract_web_citations(response) -> list[Source]:
     found: list[Source] = []
     seen: set[str] = set()
@@ -79,12 +103,17 @@ def extract_web_citations(response) -> list[Source]:
                 if getattr(ann, "type", "") != "url_citation":
                     continue
                 url = _clean_url(str(getattr(ann, "url", "") or ""))
-                if not is_official_web_url(url) or url in seen:
+                if url in seen:
+                    continue
+                title = str(getattr(ann, "title", "") or "")
+                if is_official_web_url(url):
+                    source = Source(title=_clean_title(title, url), url=url)
+                elif (social := _social_source(url, title)) is not None:
+                    source = social  # hanya akun resmi KPU RI / KPU Subang yang terdaftar
+                else:
                     continue
                 seen.add(url)
-                found.append(
-                    Source(title=_clean_title(str(getattr(ann, "title", "") or ""), url), url=url)
-                )
+                found.append(source)
     return found[:7]
 
 
@@ -98,7 +127,7 @@ def search_official_web(query: str) -> tuple[str, list[Source]]:
         tools=[
             {
                 "type": "web_search",
-                "filters": {"allowed_domains": SEARCH_DOMAINS},
+                "filters": {"allowed_domains": _search_domains()},
                 "search_context_size": "medium",
             }
         ],
@@ -110,6 +139,8 @@ def search_official_web(query: str) -> tuple[str, list[Source]]:
             "serta database peraturan pemerintah (peraturan.bpk.go.id, jdih.kemendagri.go.id) "
             "untuk undang-undang kepemiluan seperti UU Pemilu dan UU Pilkada. "
             "Cakupan hanya Pemilu dan Pilkada yang menjadi kewenangan KPU; jangan mencari Pilkades. "
+            "Untuk pengumuman, berita kegiatan, atau jadwal terbaru, boleh juga mencari postingan akun media sosial "
+            "resmi berikut saja: " + _social_handles() + ". Jangan gunakan akun media sosial lain. "
             "Jangan gunakan situs KPU kabupaten/kota lain, walaupun masih berdomain kpu.go.id. "
             "Utamakan kab-subang.kpu.go.id dan jdih.kpu.go.id untuk konteks hukum KPU Subang. "
             "Jelaskan nomor/tanggal/periode bila ada, bedakan dokumen historis dengan ketentuan terkini, "

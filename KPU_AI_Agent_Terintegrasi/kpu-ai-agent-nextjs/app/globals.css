@@ -186,3 +186,4 @@ body{background:radial-gradient(1200px 500px at 85% -10%,var(--glow) 0%,transpar
 .voice-play.playing{background:var(--green2);border-color:var(--primary-border);color:var(--green)}
 .voice-play:focus-visible,.mic:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.source-kind.social{color:var(--info);background:var(--info-soft);border-radius:6px;padding:1px 6px;align-self:flex-start}
