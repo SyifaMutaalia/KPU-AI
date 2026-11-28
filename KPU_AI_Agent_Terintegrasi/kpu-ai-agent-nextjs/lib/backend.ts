@@ -129,3 +129,37 @@ export async function parseJsonBody(request: NextRequest): Promise<unknown> {
 export function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 }
+
+/** Seperti callFastAPI, tetapi isi permintaan dan jawaban diteruskan apa adanya (mis. rekaman suara / audio MP3). */
+export async function callFastAPIBinary(
+  request: NextRequest,
+  path: string,
+  body: BodyInit,
+  contentType: string,
+): Promise<NextResponse> {
+  const base = process.env.FASTAPI_BASE_URL;
+  if (!base) return NextResponse.json({ error: 'FASTAPI_BASE_URL belum dikonfigurasi.' }, { status: 503 });
+  const token = request.headers.get('x-csrf-token');
+  if (!token) return NextResponse.json({ error: 'Token CSRF belum tersedia. Muat ulang halaman.' }, { status: 403 });
+  try {
+    const url = new URL(path, base.endsWith('/') ? base : `${base}/`);
+    const headers = new Headers({ 'Content-Type': contentType, 'X-CSRF-Token': token });
+    const cookie = request.cookies.get(SESSION_COOKIE_NAME)?.value;
+    if (cookie) headers.set('Cookie', `${SESSION_COOKIE_NAME}=${cookie}`);
+    const upstream = await fetch(url, {
+      method: 'POST', headers, body, cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(60_000),
+    });
+    if (upstream.status >= 300 && upstream.status < 400) {
+      return NextResponse.json({ error: 'Pengalihan dari backend tidak didukung.' }, { status: 502 });
+    }
+    return new NextResponse(await upstream.arrayBuffer(), {
+      status: upstream.status,
+      headers: {
+        'Content-Type': upstream.headers.get('content-type') || 'application/octet-stream',
+        'Cache-Control': 'no-store',
+      },
+    });
+  } catch {
+    return NextResponse.json({ error: 'FastAPI tidak bisa dihubungi. Periksa URL dan server backend.' }, { status: 502 });
+  }
+}

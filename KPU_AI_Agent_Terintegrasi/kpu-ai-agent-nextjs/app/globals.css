@@ -172,3 +172,17 @@ body{background:radial-gradient(1200px 500px at 85% -10%,var(--glow) 0%,transpar
 .admin-filters input[type=date]{min-width:150px;color-scheme:inherit}
 @media(max-width:620px){.admin-filters label{flex:1 1 100%}.admin-filters select,.admin-filters input{min-width:0;width:100%}}
 .ingestion-wait{margin:10px 0 0;padding:9px 12px;border-radius:9px;background:var(--warn-soft);color:var(--warn);font-size:12px}
+
+/* Fitur suara (ElevenLabs) */
+.composer-actions{display:flex;align-items:center;gap:8px}
+.mic{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:10px;width:34px;height:34px;font-size:15px;display:grid;place-items:center}
+.mic:hover:not(:disabled){border-color:var(--primary-border)}
+.mic.recording{background:var(--danger-strong);border-color:var(--danger-strong);color:#fff;animation:mic-pulse 1.2s ease-in-out infinite}
+.mic:disabled{opacity:.45;cursor:not-allowed}
+@keyframes mic-pulse{0%,100%{box-shadow:0 0 0 0 #c6282855}50%{box-shadow:0 0 0 6px #c6282800}}
+@media (prefers-reduced-motion:reduce){.mic.recording{animation:none}}
+.voice-play{display:inline-flex;align-items:center;gap:6px;margin-top:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:20px;padding:6px 12px;font-size:12px;white-space:nowrap}
+.voice-play:hover{border-color:var(--primary-border)}
+.voice-play.playing{background:var(--green2);border-color:var(--primary-border);color:var(--green)}
+.voice-play:focus-visible,.mic:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}

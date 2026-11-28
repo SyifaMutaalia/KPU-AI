@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
-from app.api.routes import admin, chat, conversations, eppid, session
+from app.api.routes import admin, chat, conversations, eppid, session, voice
 from app.core.config import get_settings
 from app.db.models import Base
 from app.db.session import get_engine
@@ -47,7 +47,7 @@ def create_app() -> FastAPI:
     def health():
         return {"status": "ok", "environment": s.app_env}
 
-    for router in (session.router, chat.router, conversations.router, eppid.router, admin.router):
+    for router in (session.router, chat.router, conversations.router, eppid.router, admin.router, voice.router):
         app.include_router(router, prefix="/api/v1")
     return app
 

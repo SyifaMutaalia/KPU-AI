@@ -39,6 +39,13 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     openai_model: str = "gpt-4.1-mini"
     openai_embedding_model: str = "text-embedding-3-small"
+    # Fitur suara (ElevenLabs): bacakan jawaban (TTS) dan tanya dengan suara (STT). Kunci kosong = nonaktif.
+    elevenlabs_api_key: str = ""
+    elevenlabs_voice_id: str = "v70fYBHUOrHA3AKIBjPq"
+    elevenlabs_tts_model: str = "eleven_flash_v2_5"
+    elevenlabs_stt_model: str = "scribe_v1"
+    voice_max_chars: int = Field(default=2500, ge=200, le=5000)
+    voice_max_audio_bytes: int = Field(default=3_000_000, ge=100_000, le=20_000_000)
     pinecone_api_key: str = ""
     pinecone_index_name: str = ""
     pinecone_namespace: str = "kpu_jdih"
