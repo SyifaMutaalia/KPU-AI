@@ -2,7 +2,8 @@
 
 Dipakai agent (tool official_channels) dan ditambahkan otomatis sebagai tautan
 "Layanan resmi" di bawah jawaban bila pertanyaan menyinggung layanan tersebut.
-Hanya alamat resmi berdomain kpu.go.id / subang.go.id.
+Hanya alamat resmi berdomain kpu.go.id / subang.go.id, ditambah akun media sosial resmi
+KPU RI dan KPU Kabupaten Subang (SOCIAL_ACCOUNTS) sebagai kanal informasi.
 """
 from __future__ import annotations
 
@@ -71,5 +72,69 @@ def match_services(question: str, limit: int = 3) -> list[Source]:
     ]
 
 
+@dataclass(frozen=True)
+class SocialAccount:
+    owner: str  # "KPU RI" atau "KPU Kabupaten Subang"
+    platform: str
+    handle: str
+    url: str
+
+
+# Akun media sosial resmi. Hanya akun yang sudah dipastikan; tambahkan akun lain setelah dikonfirmasi
+# dari situs resmi atau Keputusan KPU tentang penetapan akun media sosial resmi.
+SOCIAL_ACCOUNTS: tuple[SocialAccount, ...] = (
+    SocialAccount("KPU RI", "Instagram", "@kpu_ri", "https://www.instagram.com/kpu_ri/"),
+    SocialAccount("KPU RI", "Facebook", "KPU Republik Indonesia", "https://www.facebook.com/KPURepublikIndonesia/"),
+    SocialAccount("KPU RI", "X (Twitter)", "@KPU_ID", "https://x.com/KPU_ID"),
+    SocialAccount("KPU RI", "YouTube", "KPU RI", "https://www.youtube.com/channel/UCVdSz86o9q2cQKvAQ5QhOYg"),
+    SocialAccount("KPU RI", "TikTok", "@kpu_ri", "https://www.tiktok.com/@kpu_ri"),
+    SocialAccount("KPU Kabupaten Subang", "Facebook", "KPU Kabupaten Subang", "https://www.facebook.com/kpu.subang/"),
+    SocialAccount("KPU Kabupaten Subang", "YouTube", "KPU Kabupaten Subang",
+                  "https://www.youtube.com/channel/UC8ehTkYJySWBEWYMulpBu9w"),
+)
+
+_PLATFORM_PATTERNS = {
+    "Instagram": r"\b(?:instagram|ig|insta)\b",
+    "Facebook": r"\b(?:facebook|fb)\b",
+    "Threads": r"\bthreads\b",
+    "YouTube": r"\b(?:youtube|yt)\b",
+    "X (Twitter)": r"\b(?:twitter|twiter|x)\b",
+    "TikTok": r"\b(?:tiktok|tik tok)\b",
+}
+_SOCIAL_QUESTION = re.compile(
+    r"\b(?:medsos|media sosial|sosmed|social media|akun resmi|follow|difollow|ikuti akun|instagram|ig|insta|facebook|fb|threads|youtube|"
+    r"twitter|tiktok|tik tok)\b",
+    re.IGNORECASE,
+)
+
+
+def asks_social_media(question: str) -> bool:
+    return bool(_SOCIAL_QUESTION.search(question))
+
+
+def social_accounts(question: str) -> tuple[list[SocialAccount], list[str]]:
+    """Akun yang cocok dengan platform/lembaga yang disebut, serta platform yang ditanya tetapi belum tercatat."""
+    text = question.lower()
+    platforms = [name for name, pattern in _PLATFORM_PATTERNS.items() if re.search(pattern, text)]
+    if platforms == ["X (Twitter)"] and not re.search(r"\b(?:twitter|twiter)\b|\bdi x\b|\bakun x\b|\bx kpu\b", text):
+        platforms = []  # huruf "x" saja belum tentu berarti platform X
+    wants_subang = "subang" in text
+    wants_ri = bool(re.search(r"\bkpu ri\b|\bkpu pusat\b|\bri\b|republik indonesia|nasional", text))
+    owners = {"KPU Kabupaten Subang"} if wants_subang and not wants_ri else (
+        {"KPU RI"} if wants_ri and not wants_subang else {"KPU RI", "KPU Kabupaten Subang"})
+    found = [a for a in SOCIAL_ACCOUNTS if a.owner in owners and (not platforms or a.platform in platforms)]
+    missing = [p for p in platforms if not any(a.platform == p for a in found)]
+    return found, missing
+
+
+def social_sources(accounts: list[SocialAccount]) -> list[Source]:
+    return [Source(title=f"{a.platform} {a.owner}" + ("" if a.handle == a.owner else f" ({a.handle})"), url=a.url,
+                   kind="layanan",
+                   note="Akun media sosial resmi") for a in accounts]
+
+
 def catalog() -> list[dict[str, str]]:
-    return [{"nama": s.name, "url": s.url, "fungsi": s.description} for s in SERVICES]
+    services = [{"nama": s.name, "url": s.url, "fungsi": s.description} for s in SERVICES]
+    socials = [{"nama": f"{a.platform} {a.owner} ({a.handle})", "url": a.url,
+                "fungsi": "Akun media sosial resmi untuk pengumuman dan informasi terbaru"} for a in SOCIAL_ACCOUNTS]
+    return services + socials

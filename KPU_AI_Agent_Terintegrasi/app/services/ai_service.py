@@ -434,8 +434,36 @@ def _finalize(answer: str, evidence, question: str) -> AgentResult:
     return AgentResult(answer=answer, sources=cited_urls, grounded=bool(sites) and not bool(docs))
 
 
+def _social_media_answer(message: str) -> AgentResult | None:
+    """Pertanyaan tentang akun media sosial KPU dijawab langsung dari daftar akun resmi."""
+    try:
+        from app.agent.official_services import asks_social_media, social_accounts, social_sources
+    except ImportError:  # lingkungan uji yang mengganti paket app.agent
+        return None
+    if not asks_social_media(message) or not re.search(r"\b(?:kpu|komisi pemilihan umum|akun resmi)\b", message, re.I):
+        return None
+    accounts, missing = social_accounts(message)
+    lines = []
+    if accounts:
+        lines.append("Berikut akun media sosial resmi yang dapat Anda ikuti untuk pengumuman dan informasi terbaru:")
+        for owner in ("KPU Kabupaten Subang", "KPU RI"):
+            own = [a for a in accounts if a.owner == owner]
+            if own:
+                lines.append(f"\n**{owner}**")
+                lines.extend(f"- {a.platform}: {a.handle}" for a in own)
+    if missing:
+        lines.append(("\n" if lines else "") + "Akun " + ", ".join(missing) + " yang Anda tanyakan belum tercatat "
+                     "di daftar akun resmi sistem ini. Untuk memastikannya, cek tautan media sosial di situs "
+                     "kab-subang.kpu.go.id atau www.kpu.go.id, dan waspadai akun palsu yang mengatasnamakan KPU.")
+    elif accounts:
+        lines.append("\nPastikan akun yang Anda ikuti sesuai tautan di bawah, karena ada akun palsu yang mengatasnamakan KPU.")
+    return AgentResult(answer="\n".join(lines).strip(), sources=social_sources(accounts), grounded=bool(accounts))
+
+
 def answer_question(message: str, history: list[tuple[str, str]]) -> AgentResult:
     """Jawaban agent + tautan layanan resmi KPU/Pemkab yang relevan dengan pertanyaan."""
+    if not is_non_kpu_election(message) and (social := _social_media_answer(message)) is not None:
+        return social
     result = _answer_core(message, history)
     if result.answer in (GREETING_ANSWER, OUT_OF_SCOPE_ANSWER, IDENTITY_ANSWER, NON_KPU_ELECTION_ANSWER):
         return result
