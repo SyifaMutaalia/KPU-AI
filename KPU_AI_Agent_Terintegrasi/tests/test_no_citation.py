@@ -119,7 +119,9 @@ def test_tidy_answer_drops_status_berlaku_but_keeps_tidak_berlaku():
 
 def test_social_media_questions_list_official_accounts_only():
     result = service.answer_question("apa instagram kpu subang?", [])
-    assert result.sources == [] and "belum tercatat" in result.answer  # IG Subang belum dikonfirmasi
+    assert [s.url for s in result.sources] == ["https://www.instagram.com/kpu.subang/"]
+    result = service.answer_question("akun threads kpu subang?", [])
+    assert result.sources == [] and "belum tercatat" in result.answer
     result = service.answer_question("akun tiktok KPU RI apa?", [])
     assert [s.url for s in result.sources] == ["https://www.tiktok.com/@kpu_ri"]
     assert all(s.kind == "layanan" for s in result.sources)
@@ -127,7 +129,7 @@ def test_social_media_questions_list_official_accounts_only():
     urls = [s.url for s in result.sources]
     assert "https://www.facebook.com/kpu.subang/" in urls and all("kpu_ri" not in u and "KPURepublik" not in u for u in urls)
     result = service.answer_question("daftar media sosial resmi kpu", [])
-    assert len(result.sources) == 7
+    assert len(result.sources) == 8
     # kata "x" biasa tidak dianggap platform X, dan pertanyaan biasa tidak terpicu
     assert not service._social_media_answer("syarat pemilih pemula?")
     from app.agent.official_services import social_accounts

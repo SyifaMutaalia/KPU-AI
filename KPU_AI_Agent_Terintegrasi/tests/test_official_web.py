@@ -42,8 +42,8 @@ def test_official_social_posts_are_citable_but_other_accounts_are_not():
 
     ok = ["https://x.com/KPU_ID/status/1", "https://twitter.com/kpu_id/status/2", "https://www.tiktok.com/@kpu_ri/video/3",
           "https://www.facebook.com/kpu.subang/posts/4", "https://m.facebook.com/KPURepublikIndonesia/videos/5",
-          "https://www.instagram.com/kpu_ri/p/abc/", "https://www.youtube.com/channel/UC8ehTkYJySWBEWYMulpBu9w/videos"]
-    bad = ["https://x.com/kpu_palsu/status/1", "https://www.instagram.com/p/abc/", "https://www.youtube.com/watch?v=x",
+          "https://www.instagram.com/kpu_ri/p/abc/", "https://www.instagram.com/kpu.subang/reel/xyz/", "https://www.youtube.com/channel/UC8ehTkYJySWBEWYMulpBu9w/videos"]
+    bad = ["https://x.com/kpu_palsu/status/1", "https://www.instagram.com/kpu_subang/p/abc/", "https://www.instagram.com/p/abc/", "https://www.youtube.com/watch?v=x",
            "https://www.tiktok.com/@kpu_ri_official/video/3", "http://x.com/KPU_ID/status/1",
            "https://facebook.com.evil.test/kpu.subang/posts/1", "https://www.facebook.com/story.php?id=1"]
     assert all(official_social_account(u) for u in ok)

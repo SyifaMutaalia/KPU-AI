@@ -89,6 +89,7 @@ SOCIAL_ACCOUNTS: tuple[SocialAccount, ...] = (
     SocialAccount("KPU RI", "X (Twitter)", "@KPU_ID", "https://x.com/KPU_ID"),
     SocialAccount("KPU RI", "YouTube", "KPU RI", "https://www.youtube.com/channel/UCVdSz86o9q2cQKvAQ5QhOYg"),
     SocialAccount("KPU RI", "TikTok", "@kpu_ri", "https://www.tiktok.com/@kpu_ri"),
+    SocialAccount("KPU Kabupaten Subang", "Instagram", "@kpu.subang", "https://www.instagram.com/kpu.subang/"),
     SocialAccount("KPU Kabupaten Subang", "Facebook", "KPU Kabupaten Subang", "https://www.facebook.com/kpu.subang/"),
     SocialAccount("KPU Kabupaten Subang", "YouTube", "KPU Kabupaten Subang",
                   "https://www.youtube.com/channel/UC8ehTkYJySWBEWYMulpBu9w"),
