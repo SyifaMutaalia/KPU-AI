@@ -194,12 +194,13 @@
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput",
       "position": [
         64,
         704
       ],
       "parameters": {
-        "url": "=https://jdih.kpu.go.id",
+        "url": "={{ $json.url }}",
         "options": {
           "response": {
             "response": {
@@ -207,7 +208,22 @@
               "outputPropertyName": "=html"
             }
           },
-          "timeout": 120000
+          "timeout": 120000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1500
+            }
+          }
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (compatible; KPU-AI-Agent-Ingestion/1.0)"
+            }
+          ]
         }
       }
     },
@@ -286,7 +302,7 @@
         704
       ],
       "parameters": {
-        "jsCode": "const html = $input.first().json.html || \"\";\n\nconst matches = [...html.matchAll(\n  /href\\s*=\\s*[\"']([^\"']+)[\"']/gi\n)];\n\nconst detailUrls = [...new Set(\n  matches.map(m => m[1]).filter(url =>\n    /^https:\\/\\/jdih\\.kpu\\.go\\.id\\/(peraturan-kpu|keputusan-kpu)\\/detail\\//i.test(url)\n  )\n)];\n\nreturn detailUrls.map(detail_url => ({\n  json: { detail_url, source: \"JDIH KPU\" }\n}));\n"
+        "jsCode": "// Baca kartu dokumen di halaman daftar PKPU: tautan detail, judul, tahun, dan tautan PDF.\n// Hanya PKPU tahun 2017 ke atas; status keberlakuan dicek nanti di halaman detail.\nconst TAHUN_MIN_PKPU = 2017;\nconst plain = (s) => String(s || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ')\n  .replace(/&amp;/g, '&').replace(/\\s+/g, ' ').trim();\nconst seen = new Set();\nconst out = [];\nfor (const item of $input.all()) {\n  const html = String(item.json.html || '');\n  if (!html) continue; // halaman gagal diambil: lewati, halaman lain tetap diproses\n  const cards = [...html.matchAll(/<a href=\"(https:\\/\\/jdih\\.kpu\\.go\\.id\\/peraturan-kpu\\/detail\\/[^\"]+)\">([\\s\\S]*?)<\\/a>([\\s\\S]*?)(?=<a href=\"https:\\/\\/jdih\\.kpu\\.go\\.id\\/peraturan-kpu\\/detail\\/|$)/g)];\n  for (const [, detail_url, rawTitle, rest] of cards) {\n    const title = plain(rawTitle);\n    const year = Number((title.match(/Tahun\\s+((?:19|20)\\d{2})/i) || [])[1] || 0);\n    const pdf = [...rest.matchAll(/data-src=\"([^\"]+\\.pdf)\"/g)].map((m) => m[1]).find((u) => !/abstrak/i.test(u));\n    if (!title || !pdf || year < TAHUN_MIN_PKPU || seen.has(pdf)) continue;\n    seen.add(pdf);\n    out.push({ json: { detail_url, source: 'JDIH KPU', pdf_url_hint: pdf, title_hint: title, year_hint: year } });\n  }\n}\nreturn out;\n"
       }
     },
     {
@@ -345,7 +361,7 @@
         704
       ],
       "parameters": {
-        "jsCode": "const results = [];\n// Hanya dokumen yang statusnya BERLAKU dan terbit tahun 2024-2026 yang diproses.\nconst TAHUN_MIN = 2024, TAHUN_MAX = 2026;\nfunction docYear(title, pdfUrl) {\n  const t = String(title || '').match(/Tahun\\s+((?:19|20)\\d{2})/i);\n  if (t) return Number(t[1]);\n  const f = decodeURIComponent(String(pdfUrl).split(/[?#]/)[0].split('/').pop() || '').match(/((?:19|20)\\d{2})\\s*_?(?:pkpu|kpt|kep)/i);\n  return f ? Number(f[1]) : null;\n}\nconst seen = new Set();\n\n// Status keberlakuan dan judul dibaca dari halaman detail JDIH.\n// Jika tidak terbaca, status = belum_diverifikasi (chatbot memberi catatan).\nconst plain = (s) => String(s || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ')\n  .replace(/&amp;/g, '&').replace(/\\s+/g, ' ').trim();\n\nfunction legalStatus(html) {\n  const m = plain(html).match(/status(?:\\s+(?:peraturan|dokumen|hukum))?\\s*:?\\s*(tidak\\s+berlaku|dicabut|berlaku|diubah)/i);\n  if (!m) return 'belum_diverifikasi';\n  const v = m[1].toLowerCase().replace(/\\s+/g, ' ');\n  if (v === 'berlaku') return 'berlaku';\n  if (v === 'diubah') return 'belum_diverifikasi';\n  return 'tidak_berlaku';\n}\n\nfunction pageTitle(html) {\n  // Halaman detail JDIH menulis judul lengkap sebelum label \"Tipe Dokumen :\".\n  const full = plain(html).match(/((?:Peraturan|Keputusan) Komisi Pemilihan Umum Nomor \\d+ Tahun \\d{4} tentang .+?)\\s+Tipe Dokumen\\s*:/i);\n  if (full) return full[1].trim().slice(0, 500);\n  const candidates = [\n    (html.match(/<meta[^>]+property=[\"']og:title[\"'][^>]+content=[\"']([^\"']+)[\"']/i) || [])[1],\n    (html.match(/<h1[^>]*>([\\s\\S]*?)<\\/h1>/i) || [])[1],\n    (html.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i) || [])[1],\n  ].map(plain).filter((t) => t.length >= 10 && !/^JDIH\\b/i.test(t));\n  return candidates.length ? candidates[0].slice(0, 500) : null;\n}\n\nfor (const item of $input.all()) {\n  const html = item.json.html || \"\";\n  const title = pageTitle(html);\n  const legal_status = legalStatus(html);\n\n  const matches = [...html.matchAll(\n    /(?:href|src)\\s*=\\s*[\"']([^\"']+\\.pdf(?:\\?[^\"']*)?)[\"']/gi\n  )];\n\n  for (const match of matches) {\n    let pdf_url = match[1].replace(/&amp;/g, \"&\");\n\n    if (pdf_url.startsWith(\"//\")) {\n      pdf_url = \"https:\" + pdf_url;\n    } else if (pdf_url.startsWith(\"/\")) {\n      pdf_url = \"https://jdih.kpu.go.id\" + pdf_url;\n    } else if (!/^https?:\\/\\//i.test(pdf_url)) {\n      pdf_url = \"https://jdih.kpu.go.id/\" + pdf_url;\n    }\n\n    if (!pdf_url.startsWith(\"https://jdih.kpu.go.id/\")) {\n      continue;\n    }\n\n    const isPkpu = pdf_url.includes(\"/data/data_pkpu/\");\n    const isSubang = pdf_url.includes(\"/data-kabko/subang/data_kepkpud/\");\n    if (!isPkpu && !isSubang) {\n      continue;\n    }\n\n    // Versi terjemahan bahasa Inggris tidak diindeks (isi sama, bahasa berbeda).\n    if (/_english\\.pdf$/i.test(pdf_url)) continue;\n\n    if (seen.has(pdf_url)) continue;\n    if (legal_status !== 'berlaku') continue;            // tidak berlaku / belum jelas: lewati\n    const year = docYear(title, pdf_url);\n    if (!year || year < TAHUN_MIN || year > TAHUN_MAX) continue;\n    seen.add(pdf_url);\n\n    if (isSubang) {\n      // Keputusan KPU Kabupaten Subang: hanya yang Berlaku, tahun 2024 ke atas.\n      const t = plain(html).match(/(Keputusan Komisi Pemilihan Umum Kabupaten Subang Nomor .+?)\\s+Tipe\\s*:/i);\n      const subangTitle = t ? t[1].trim().slice(0, 500) : null;\n      const ny = (subangTitle || '').match(/Nomor\\s+(.+?)\\s+Tahun\\s+(\\d{4})/i);\n      const subangYear = ny ? Number(ny[2]) : year;\n      if (legal_status !== 'berlaku' || !subangYear || subangYear < 2024 || subangYear > 2026) continue;\n      results.push({ json: { pdf_url, source: \"JDIH KPU Kabupaten Subang\",\n        document_type: \"Keputusan KPU Kabupaten Subang\", title: subangTitle,\n        document_number: ny ? ny[1].trim().slice(0, 120) : null, year: subangYear, legal_status,\n        detail_url: item.json.detail_url ?? null } });\n      continue;\n    }\n\n    results.push({\n      json: {\n        pdf_url,\n        source: \"JDIH KPU\",\n        document_type: \"PKPU\",\n        title,\n        legal_status,\n        year,\n        detail_url: item.json.detail_url ?? null,\n      }\n    });\n  }\n}\n\nreturn results;\n"
+        "jsCode": "const results = [];\n// Hanya dokumen BERLAKU: PKPU terbit 2017 ke atas, Keputusan KPU Kabupaten Subang 2024 ke atas.\nconst TAHUN_MIN = 2024, TAHUN_MIN_PKPU = 2017, TAHUN_MAX = new Date().getFullYear() + 1;\nfunction docYear(title, pdfUrl) {\n  const t = String(title || '').match(/Tahun\\s+((?:19|20)\\d{2})/i);\n  if (t) return Number(t[1]);\n  const f = decodeURIComponent(String(pdfUrl).split(/[?#]/)[0].split('/').pop() || '').match(/((?:19|20)\\d{2})\\s*_?(?:pkpu|kpt|kep)/i);\n  return f ? Number(f[1]) : null;\n}\nconst seen = new Set();\n\n// Status keberlakuan dan judul dibaca dari halaman detail JDIH.\n// Jika tidak terbaca, status = belum_diverifikasi (chatbot memberi catatan).\nconst plain = (s) => String(s || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ')\n  .replace(/&amp;/g, '&').replace(/\\s+/g, ' ').trim();\n\nfunction legalStatus(html) {\n  const m = plain(html).match(/status(?:\\s+(?:peraturan|dokumen|hukum))?\\s*:?\\s*(tidak\\s+berlaku|dicabut|berlaku|diubah)/i);\n  if (!m) return 'belum_diverifikasi';\n  const v = m[1].toLowerCase().replace(/\\s+/g, ' ');\n  if (v === 'berlaku') return 'berlaku';\n  if (v === 'diubah') return 'belum_diverifikasi';\n  return 'tidak_berlaku';\n}\n\nfunction pageTitle(html) {\n  // Halaman detail JDIH menulis judul lengkap sebelum label \"Tipe Dokumen :\".\n  const full = plain(html).match(/((?:Peraturan|Keputusan) Komisi Pemilihan Umum Nomor \\d+ Tahun \\d{4} tentang .+?)\\s+Tipe Dokumen\\s*:/i);\n  if (full) return full[1].trim().slice(0, 500);\n  const candidates = [\n    (html.match(/<meta[^>]+property=[\"']og:title[\"'][^>]+content=[\"']([^\"']+)[\"']/i) || [])[1],\n    (html.match(/<h1[^>]*>([\\s\\S]*?)<\\/h1>/i) || [])[1],\n    (html.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i) || [])[1],\n  ].map(plain).filter((t) => t.length >= 10 && !/^JDIH\\b/i.test(t));\n  return candidates.length ? candidates[0].slice(0, 500) : null;\n}\n\nfor (const item of $input.all()) {\n  const html = item.json.html || \"\";\n  const title = pageTitle(html);\n  const legal_status = legalStatus(html);\n\n  const matches = [...html.matchAll(\n    /(?:href|src)\\s*=\\s*[\"']([^\"']+\\.pdf(?:\\?[^\"']*)?)[\"']/gi\n  )];\n\n  for (const match of matches) {\n    let pdf_url = match[1].replace(/&amp;/g, \"&\");\n\n    if (pdf_url.startsWith(\"//\")) {\n      pdf_url = \"https:\" + pdf_url;\n    } else if (pdf_url.startsWith(\"/\")) {\n      pdf_url = \"https://jdih.kpu.go.id\" + pdf_url;\n    } else if (!/^https?:\\/\\//i.test(pdf_url)) {\n      pdf_url = \"https://jdih.kpu.go.id/\" + pdf_url;\n    }\n\n    if (!pdf_url.startsWith(\"https://jdih.kpu.go.id/\")) {\n      continue;\n    }\n\n    const isPkpu = pdf_url.includes(\"/data/data_pkpu/\");\n    const isSubang = pdf_url.includes(\"/data-kabko/subang/data_kepkpud/\");\n    if (!isPkpu && !isSubang) {\n      continue;\n    }\n\n    // Versi terjemahan bahasa Inggris tidak diindeks (isi sama, bahasa berbeda).\n    if (/_english\\.pdf$/i.test(pdf_url)) continue;\n\n    if (seen.has(pdf_url)) continue;\n    if (legal_status !== 'berlaku') continue;            // tidak berlaku / belum jelas: lewati\n    const year = docYear(title, pdf_url);\n    if (!year || year < (isPkpu ? TAHUN_MIN_PKPU : TAHUN_MIN) || year > TAHUN_MAX) continue;\n    seen.add(pdf_url);\n\n    if (isSubang) {\n      // Keputusan KPU Kabupaten Subang: hanya yang Berlaku, tahun 2024 ke atas.\n      const t = plain(html).match(/(Keputusan Komisi Pemilihan Umum Kabupaten Subang Nomor .+?)\\s+Tipe\\s*:/i);\n      const subangTitle = t ? t[1].trim().slice(0, 500) : null;\n      const ny = (subangTitle || '').match(/Nomor\\s+(.+?)\\s+Tahun\\s+(\\d{4})/i);\n      const subangYear = ny ? Number(ny[2]) : year;\n      if (legal_status !== 'berlaku' || !subangYear || subangYear < TAHUN_MIN || subangYear > TAHUN_MAX) continue;\n      results.push({ json: { pdf_url, source: \"JDIH KPU Kabupaten Subang\",\n        document_type: \"Keputusan KPU Kabupaten Subang\", title: subangTitle,\n        document_number: ny ? ny[1].trim().slice(0, 120) : null, year: subangYear, legal_status,\n        detail_url: item.json.detail_url ?? null } });\n      continue;\n    }\n\n    results.push({\n      json: {\n        pdf_url,\n        source: \"JDIH KPU\",\n        document_type: \"PKPU\",\n        title,\n        legal_status,\n        year,\n        detail_url: item.json.detail_url ?? null,\n      }\n    });\n  }\n}\n\nreturn results;\n"
       }
     },
     {
@@ -1016,6 +1032,55 @@
       "parameters": {
         "jsCode": "// Lanjutkan dengan ringkasan upsert (bukan balasan Pinecone) untuk callback sukses.\nreturn $input.all().map((item, i) => ({ json: $('Rangkum Hasil Upsert').itemMatching(i).json, pairedItem: { item: i } }));\n"
       }
+    },
+    {
+      "id": "a85cea70-5318-4aeb-8956-405274bb8786",
+      "name": "02a - Halaman Daftar PKPU",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -156,
+        704
+      ],
+      "parameters": {
+        "jsCode": "// PKPU di JDIH diurutkan dari yang terbaru, sekitar 10 dokumen per halaman.\n// Halaman 1-17 mencakup seluruh PKPU sejak 2017 (yang lebih lama tidak diindeks).\nconst HALAMAN_PKPU = 17;\nreturn Array.from({ length: HALAMAN_PKPU }, (_, i) => ({ json: {\n  page: i + 1,\n  url: i === 0 ? 'https://jdih.kpu.go.id/peraturan-kpu' : `https://jdih.kpu.go.id/peraturan-kpu?page_peraturan=${i + 1}`,\n} }));\n"
+      }
+    },
+    {
+      "id": "feb440a6-5a0b-4e49-8e91-b820066e95f5",
+      "name": "Daftar PKPU Sukses",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "position": [
+        492,
+        544
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT source_url FROM ingestion.documents WHERE status = 'success' AND source_url LIKE 'https://jdih.kpu.go.id/data/data_pkpu/%';",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "Y8KB78JHGXmj2IuW",
+          "name": "KPU Neon App DB"
+        }
+      }
+    },
+    {
+      "id": "f2125dc6-ca91-4b77-a836-b19424a74071",
+      "name": "Saring PKPU Baru",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        712,
+        544
+      ],
+      "parameters": {
+        "jsCode": "// Lewati PKPU yang sudah sukses masuk Pinecone, supaya JDIH tidak dibuka ratusan kali setiap hari.\nconst done = new Set($input.all().map((i) => i.json.source_url).filter(Boolean));\nreturn $('ambil URL dan metadata PDF').all()\n  .filter((i) => !done.has(i.json.pdf_url_hint))\n  .map((i) => ({ json: i.json }));\n"
+      }
     }
   ],
   "pinData": {},
@@ -1079,7 +1144,7 @@
       "main": [
         [
           {
-            "node": "02 - Ambil Daftar Dokumen JDIH",
+            "node": "02a - Halaman Daftar PKPU",
             "type": "main",
             "index": 0
           },
@@ -1139,7 +1204,7 @@
       "main": [
         [
           {
-            "node": "Ambil Detail Dokumen",
+            "node": "Daftar PKPU Sukses",
             "type": "main",
             "index": 0
           }
@@ -1212,7 +1277,7 @@
         ],
         [
           {
-            "node": "02 - Ambil Daftar Dokumen JDIH",
+            "node": "02a - Halaman Daftar PKPU",
             "type": "main",
             "index": 0
           },
@@ -1517,6 +1582,39 @@
         [
           {
             "node": "Kirim Status Sukses ke Admin",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "02a - Halaman Daftar PKPU": {
+      "main": [
+        [
+          {
+            "node": "02 - Ambil Daftar Dokumen JDIH",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daftar PKPU Sukses": {
+      "main": [
+        [
+          {
+            "node": "Saring PKPU Baru",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Saring PKPU Baru": {
+      "main": [
+        [
+          {
+            "node": "Ambil Detail Dokumen",
             "type": "main",
             "index": 0
           }
