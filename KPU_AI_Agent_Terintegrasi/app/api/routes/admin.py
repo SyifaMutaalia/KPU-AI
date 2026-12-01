@@ -34,6 +34,7 @@ from app.core.admin_security import (
 from app.core.config import get_settings
 from app.db.models import (
     AdminAuditLog,
+    ChatIssueLog,
     AdminSession,
     AdminUser,
     IngestionDocument,
@@ -45,6 +46,8 @@ from app.db.models import (
 from app.db.session import get_db
 from app.schemas.admin import (
     AdminCsrfOut,
+    ChatIssueOut,
+    ChatIssuesOut,
     AdminDocumentOut,
     AdminDocumentsOut,
     AdminErrorOut,
@@ -655,6 +658,45 @@ def list_errors(
         page=page,
         page_size=page_size,
         total=int(db.scalar(count_query) or 0),
+    )
+
+
+@router.get("/dashboard/chat-issues", response_model=ChatIssuesOut)
+def list_chat_issues(
+    kind: str | None = Query(default=None, pattern="^(error|abstain)$"),
+    trace_id: str | None = Query(default=None, max_length=32),
+    date_from: date | None = Query(default=None, description="Tanggal awal (WIB), format YYYY-MM-DD"),
+    date_to: date | None = Query(default=None, description="Tanggal akhir (WIB), format YYYY-MM-DD"),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=25, ge=1, le=100),
+    _user: AdminUser = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """Log Chat: permintaan yang berakhir error atau "belum dapat memastikan", dicari lewat trace ID."""
+    if date_from and date_to and date_from > date_to:
+        raise HTTPException(status_code=422, detail="Tanggal awal tidak boleh setelah tanggal akhir.")
+    from app.services.chat_issue_log import purge_old_excerpts
+
+    purge_old_excerpts(db)
+    db.commit()
+    filters = []
+    if kind:
+        filters.append(ChatIssueLog.kind == kind)
+    if trace_id:
+        filters.append(ChatIssueLog.trace_id == trace_id.strip().lower().removeprefix("id:").strip())
+    if date_from:
+        filters.append(ChatIssueLog.occurred_at >= datetime.combine(date_from, time.min, tzinfo=WIB).astimezone(timezone.utc))
+    if date_to:
+        filters.append(ChatIssueLog.occurred_at < datetime.combine(date_to + timedelta(days=1), time.min, tzinfo=WIB).astimezone(timezone.utc))
+    rows = db.scalars(
+        select(ChatIssueLog).where(*filters).order_by(ChatIssueLog.occurred_at.desc())
+        .offset((page - 1) * page_size).limit(page_size)
+    ).all()
+    counts = {k: int(v) for k, v in db.execute(
+        select(ChatIssueLog.kind, func.count()).where(*[f for f in filters if f is not None]).group_by(ChatIssueLog.kind)).all()}
+    return ChatIssuesOut(
+        items=[ChatIssueOut.model_validate(row, from_attributes=True) for row in rows],
+        page=page, page_size=page_size, total=sum(counts.values()) if not kind else counts.get(kind, 0), counts=counts,
     )
 
 

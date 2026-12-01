@@ -167,6 +167,25 @@ class AdminErrorOut(BaseModel):
     retry_attempts: int
 
 
+class ChatIssueOut(BaseModel):
+    id: str
+    trace_id: str
+    occurred_at: datetime
+    kind: str
+    reason: str
+    http_status: int
+    duration_ms: int
+    question_excerpt: str | None = None
+
+
+class ChatIssuesOut(BaseModel):
+    items: list[ChatIssueOut]
+    page: int
+    page_size: int
+    total: int
+    counts: dict[str, int] = {}
+
+
 class AdminErrorsOut(BaseModel):
     items: list[AdminErrorOut]
     page: int

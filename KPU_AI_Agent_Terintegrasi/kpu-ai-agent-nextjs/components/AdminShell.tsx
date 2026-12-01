@@ -144,6 +144,7 @@ export default function AdminShell({ children }: Props) {
           <Link className={pathname.includes('/workflows') ? 'admin-nav active' : 'admin-nav'} href="/admin/dashboard/workflows">Workflow n8n</Link>
           <Link className={pathname.includes('/documents') ? 'admin-nav active' : 'admin-nav'} href="/admin/dashboard/documents">Dokumen</Link>
           <Link className={pathname.includes('/errors') ? 'admin-nav active' : 'admin-nav'} href="/admin/dashboard/errors">Error log{unseenErrors && !pathname.includes('/errors') && <span className="nav-badge">{openErrors}</span>}</Link>
+          <Link className={pathname.includes('/chat-log') ? 'admin-nav active' : 'admin-nav'} href="/admin/dashboard/chat-log">Log Chat</Link>
         </nav>
         <div className="admin-user"><span>{email}</span><button className="button secondary" onClick={logout}>Keluar</button></div>
       </aside>

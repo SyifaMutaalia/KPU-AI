@@ -121,6 +121,22 @@ class AdminAuditLog(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False, index=True)
 
 
+class ChatIssueLog(Base):
+    """Permintaan chat yang tidak bisa dijawab (error atau "belum dapat memastikan").
+    Hanya data teknis + ringkasan pertanyaan; ringkasan dihapus otomatis setelah 30 hari."""
+    __tablename__ = "chat_issue_logs"
+    __table_args__ = {"schema": "admin"}
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    trace_id: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False, index=True)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False, index=True)  # error | abstain
+    reason: Mapped[str] = mapped_column(String(255), default="", nullable=False)
+    http_status: Mapped[int] = mapped_column(Integer, default=200, nullable=False)
+    duration_ms: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    question_excerpt: Mapped[str | None] = mapped_column(String(120))
+
+
 class IngestionDocument(Base):
     __tablename__ = "documents"
     __table_args__ = {"schema": "ingestion"}

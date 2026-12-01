@@ -22,6 +22,8 @@ class ChatResponse(BaseModel):
     answer: str
     sources: list[Source] = []
     grounded: bool = False
+    # Diisi bila jawaban tidak bisa diberikan, agar warga bisa menyebutkannya saat melapor.
+    trace_id: str | None = None
 
 
 class MessageOut(BaseModel):

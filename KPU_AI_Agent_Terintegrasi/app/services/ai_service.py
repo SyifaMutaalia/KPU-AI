@@ -136,6 +136,8 @@ class AgentResult:
     answer: str
     sources: list[Source]
     grounded: bool
+    # Alasan teknis bila jawaban berakhir "belum dapat memastikan" (untuk Log Chat admin).
+    reason: str = ""
 
 
 def _text_content(message) -> str:
@@ -406,7 +408,8 @@ def _finalize(answer: str, evidence, question: str) -> AgentResult:
     answer = _tidy_answer(answer)
     sites, docs, valid = _citations(answer, evidence)
     if not valid:
-        return AgentResult(answer=ABSTAIN, sources=[], grounded=False)
+        return AgentResult(answer=ABSTAIN, sources=[], grounded=False,
+                           reason=f"Sitasi jawaban tidak valid (sumber terkumpul: {len(evidence.sources)})")
     # Sumber dokumen historis tidak membuktikan hukum masih berlaku sekarang.
     if _is_current_question(question) and not sites:
         return AgentResult(
@@ -562,7 +565,8 @@ def _answer_core(message: str, history: list[tuple[str, str]]) -> AgentResult:
     if (evidence.used_draft_tool or evidence.used_channels_tool) and not (
         evidence.retrieved or evidence.web_searched
     ):
-        return AgentResult(answer=answer or ABSTAIN, sources=[], grounded=False)
+        return AgentResult(answer=answer or ABSTAIN, sources=[], grounded=False,
+                           reason="" if answer else "Agent hanya memakai alat kanal/draf tanpa bukti")
 
     # A tool call is not guaranteed merely by a system prompt. For factual
     # questions, require evidence even if the agent forgot to use a tool.
@@ -613,4 +617,10 @@ def _answer_core(message: str, history: list[tuple[str, str]]) -> AgentResult:
             except Exception as exc:
                 logger.warning("Grounded answer synthesis failed: %s", type(exc).__name__)
 
-    return AgentResult(answer=ABSTAIN, sources=[], grounded=False)
+    if evidence.review_refs or evidence.sources:
+        why = (f"Bukti ada (dokumen={len(evidence.review_refs)}, web={len(evidence.sources)}) "
+               "tetapi sintesis 2x gagal menulis sitasi valid")
+    else:
+        why = (f"Tidak ada bukti relevan (Pinecone dicari={evidence.retrieved}, "
+               f"web resmi dicari={evidence.web_searched})")
+    return AgentResult(answer=ABSTAIN, sources=[], grounded=False, reason=why)
