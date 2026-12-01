@@ -478,7 +478,8 @@ def answer_question(message: str, history: list[tuple[str, str]]) -> AgentResult
     known = {source.url for source in result.sources}
     extra = [service for service in match_services(message) if service.url not in known]
     if extra:
-        result = AgentResult(answer=result.answer, sources=[*result.sources, *extra], grounded=result.grounded)
+        result = AgentResult(answer=result.answer, sources=[*result.sources, *extra], grounded=result.grounded,
+                             reason=result.reason)
     return result
 
 
@@ -566,7 +567,7 @@ def _answer_core(message: str, history: list[tuple[str, str]]) -> AgentResult:
         evidence.retrieved or evidence.web_searched
     ):
         return AgentResult(answer=answer or ABSTAIN, sources=[], grounded=False,
-                           reason="" if answer else "Agent hanya memakai alat kanal/draf tanpa bukti")
+                           reason="Agent hanya memakai alat kanal/draf tanpa bukti dokumen atau web")
 
     # A tool call is not guaranteed merely by a system prompt. For factual
     # questions, require evidence even if the agent forgot to use a tool.

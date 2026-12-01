@@ -59,3 +59,10 @@ def test_excerpt_removed_after_30_days(client):
         rows = {r.trace_id: r for r in db.query(ChatIssueLog).all()}
         assert rows["old00001"].question_excerpt is None and rows["old00001"].reason == "x"
         assert rows["new00001"].question_excerpt == "pertanyaan baru"
+
+
+def test_reason_survives_added_service_links(monkeypatch):
+    monkeypatch.setattr(ai_service, "_answer_core",
+                        lambda m, h: AgentResult(answer=ai_service.ABSTAIN, sources=[], grounded=False, reason="Tidak ada bukti relevan"))
+    result = ai_service.answer_question("Siapa ketua KPPS TPS 07 Desa Cibogo?", [])
+    assert result.sources and result.reason == "Tidak ada bukti relevan"
