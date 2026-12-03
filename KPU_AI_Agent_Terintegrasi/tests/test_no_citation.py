@@ -156,3 +156,16 @@ def test_kpu_jabar_is_official_source():
     assert official_social_account("https://www.instagram.com/kpuprovinsijabar/p/abc/").owner == "KPU Provinsi Jawa Barat"
     found, missing = social_accounts("instagram kpu jabar apa?")
     assert [a.handle for a in found] == ["@kpuprovinsijabar"] and missing == []
+
+
+def test_document_only_answer_gets_official_channel_and_scan_titles_cleaned(monkeypatch):
+    from app.schemas.chat import Source
+    from app.agent.official_web import _clean_title
+    doc = Source(title="PKPU 7/2022", url="https://jdih.kpu.go.id/data/data_pkpu/2022pkpu007.pdf", kind="dokumen")
+    monkeypatch.setattr(service, "_answer_core", lambda m, h: service.AgentResult(answer="Syarat ... [1]", sources=[doc], grounded=True))
+    kinds = [s.kind for s in service.answer_question("Bagaimana ketentuan kampanye di media sosial?", []).sources]
+    assert kinds[0] == "dokumen" and "layanan" in kinds
+    urls = [s.url for s in service.answer_question("Apa syarat menjadi pemilih?", []).sources]
+    assert "https://cekdptonline.kpu.go.id/" in urls
+    title = _clean_title("SALINAN PRESIOEN REPUELIK INDONESIA UNDANG-UNDANG REPUBLIK", "https://peraturan.bpk.go.id/Download/1/UU%207%20Tahun%202017.pdf")
+    assert title.startswith("Dokumen PDF peraturan.bpk.go.id") and "UU 7 Tahun 2017" in title

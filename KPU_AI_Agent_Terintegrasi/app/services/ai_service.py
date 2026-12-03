@@ -515,6 +515,12 @@ def answer_question(message: str, history: list[tuple[str, str]]) -> AgentResult
 
     known = {source.url for source in result.sources}
     extra = [service for service in match_services(message) if service.url not in known]
+    has_channel = any(getattr(s, "kind", "web") in ("web", "medsos", "layanan") for s in [*result.sources, *extra])
+    if result.answer != ABSTAIN and result.sources and not has_channel:
+        # Setiap jawaban bersumber dokumen juga diberi rujukan kanal resmi KPU untuk informasi lanjutan.
+        from app.schemas.chat import Source as _Source
+        extra.append(_Source(title="KPU Kabupaten Subang", url="https://kab-subang.kpu.go.id/", kind="layanan",
+                             note="Situs resmi KPU Kabupaten Subang untuk informasi dan pengumuman terbaru."))
     if extra:
         result = AgentResult(answer=result.answer, sources=[*result.sources, *extra], grounded=result.grounded,
                              reason=result.reason)

@@ -25,7 +25,8 @@ class Service:
 SERVICES: tuple[Service, ...] = (
     Service("Cek DPT Online (KPU RI)", "https://cekdptonline.kpu.go.id/",
             "Cek apakah Anda terdaftar sebagai pemilih dan lokasi TPS dengan NIK.",
-            (r"cek dpt", r"terdaftar", r"daftar pemilih", r"\bdpt\b", r"lokasi tps", r"tps saya", r"\bnik\b")),
+            (r"cek dpt", r"terdaftar", r"daftar pemilih", r"\bdpt\b", r"lokasi tps", r"tps saya", r"\bnik\b",
+             r"syarat (?:jadi |menjadi )?pemilih", r"hak pilih", r"pemilih pemula")),
     Service("Info Pemilu (KPU RI)", "https://infopemilu.kpu.go.id/",
             "Profil peserta pemilu: partai politik, daftar calon, dan daerah pemilihan.",
             (r"\bcalon\b", r"\bcaleg\b", r"profil", r"partai", r"parpol", r"peserta pemilu", r"dapil", r"daerah pemilihan", r"\bdct\b", r"\bdcs\b")),

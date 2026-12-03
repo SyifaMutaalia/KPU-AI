@@ -70,7 +70,9 @@ def _clean_url(url: str) -> str:
 
 def _clean_title(title: str, url: str) -> str:
     text = re.sub(r"\s+", " ", title or "").strip()
-    if text and (not text[0].isalnum() or re.search(r"[\^~`|{}<>\\]", text) or re.match(r"^\w \W", text)):
+    letters = [ch for ch in text if ch.isalpha()]
+    shouting_scan = len(letters) > 20 and sum(ch.isupper() for ch in letters) / len(letters) > 0.85 and url.lower().endswith(".pdf")
+    if text and (shouting_scan or not text[0].isalnum() or re.search(r"[\^~`|{}<>\\]", text) or re.match(r"^\w \W", text)):
         # Judul hasil ekstraksi PDF scan sering rusak (mis. "I -^t A BUPATI ..."): pakai nama file.
         name = urlsplit(url).path.rstrip("/").split("/")[-1]
         return f"Dokumen PDF {urlsplit(url).hostname}: {unquote(name)}"[:160]
@@ -135,6 +137,8 @@ def search_official_web(query: str) -> tuple[str, list[Source]]:
         tool_choice="required",
         input=(
             "Cari informasi resmi berkaitan dengan pertanyaan ini. "
+            "Dokumen peraturan (PDF) sudah dicari terpisah, jadi utamakan halaman informasi, berita, panduan, "
+            "atau FAQ di situs KPU serta postingan akun media sosial resmi KPU yang membahas topik ini. "
             "Hanya gunakan situs KPU RI (www.kpu.go.id), JDIH KPU (jdih.kpu.go.id), "
             "KPU Provinsi Jawa Barat (jabar.kpu.go.id), KPU Kabupaten Subang (kab-subang.kpu.go.id), "
             "subang.go.id beserta subdomainnya, "
