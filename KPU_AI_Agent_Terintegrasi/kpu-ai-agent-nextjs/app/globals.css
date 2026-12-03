@@ -194,3 +194,10 @@ body{background:radial-gradient(1200px 500px at 85% -10%,var(--glow) 0%,transpar
 .chatlog-stats{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 14px}
 .chatlog-stats span{border:1px solid var(--border);background:var(--surface);border-radius:10px;padding:8px 12px;font-size:13px}
 .chatlog-stats b{font-size:16px;margin-right:4px}
+
+/* Jawaban muncul per huruf */
+.typewriter{cursor:text}
+.typewriter.is-typing .rich-text > p:last-child::after,.typewriter.is-typing .rich-text > :is(ul,ol):last-child > li:last-child::after{content:'';display:inline-block;width:7px;height:1em;margin-left:2px;vertical-align:-2px;background:var(--accent);animation:caret-blink 1s steps(1) infinite}
+@keyframes caret-blink{50%{opacity:0}}
+.typing-time{margin-left:6px;font-size:11px;color:var(--muted);opacity:.8}
+
