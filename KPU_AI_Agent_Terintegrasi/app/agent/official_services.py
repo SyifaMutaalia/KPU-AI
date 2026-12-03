@@ -44,6 +44,9 @@ SERVICES: tuple[Service, ...] = (
     Service("e-PPID KPU Kabupaten Subang", "https://subangkabppid.kpu.go.id/",
             "Ajukan permohonan informasi publik ke KPU Kabupaten Subang.",
             (r"e-?ppid", r"permohonan informasi", r"minta data", r"meminta data", r"informasi publik")),
+    Service("KPU Provinsi Jawa Barat", "https://jabar.kpu.go.id/",
+            "Berita, pengumuman, dan informasi kepemiluan KPU Provinsi Jawa Barat.",
+            (r"kpu jabar", r"kpu provinsi", r"jawa barat", r"pilgub", r"gubernur jawa barat")),
     Service("KPU Kabupaten Subang", "https://kab-subang.kpu.go.id/",
             "Berita, pengumuman, dan informasi kepemiluan KPU Kabupaten Subang.",
             (r"kpu subang", r"kpu kabupaten subang", r"pengumuman", r"rekrutmen", r"\bpps\b", r"\bppk\b", r"\bkpps\b", r"ad ?hoc")),
@@ -89,6 +92,11 @@ SOCIAL_ACCOUNTS: tuple[SocialAccount, ...] = (
     SocialAccount("KPU RI", "X (Twitter)", "@KPU_ID", "https://x.com/KPU_ID"),
     SocialAccount("KPU RI", "YouTube", "KPU RI", "https://www.youtube.com/channel/UCVdSz86o9q2cQKvAQ5QhOYg"),
     SocialAccount("KPU RI", "TikTok", "@kpu_ri", "https://www.tiktok.com/@kpu_ri"),
+    SocialAccount("KPU Provinsi Jawa Barat", "Instagram", "@kpuprovinsijabar", "https://www.instagram.com/kpuprovinsijabar/"),
+    SocialAccount("KPU Provinsi Jawa Barat", "Facebook", "KPU Provinsi Jawa Barat", "https://www.facebook.com/kpuprovjabar/"),
+    SocialAccount("KPU Provinsi Jawa Barat", "X (Twitter)", "@kpu_jabarprov", "https://x.com/kpu_jabarprov"),
+    SocialAccount("KPU Provinsi Jawa Barat", "YouTube", "KPU Provinsi Jawa Barat", "https://www.youtube.com/@KPUProvinsiJawaBarat"),
+    SocialAccount("KPU Provinsi Jawa Barat", "TikTok", "@kpuprovjabar", "https://www.tiktok.com/@kpuprovjabar"),
     SocialAccount("KPU Kabupaten Subang", "Instagram", "@kpu.subang", "https://www.instagram.com/kpu.subang/"),
     SocialAccount("KPU Kabupaten Subang", "Facebook", "KPU Kabupaten Subang", "https://www.facebook.com/kpu.subang/"),
     SocialAccount("KPU Kabupaten Subang", "YouTube", "KPU Kabupaten Subang",
@@ -120,10 +128,14 @@ def social_accounts(question: str) -> tuple[list[SocialAccount], list[str]]:
     platforms = [name for name, pattern in _PLATFORM_PATTERNS.items() if re.search(pattern, text)]
     if platforms == ["X (Twitter)"] and not re.search(r"\b(?:twitter|twiter)\b|\bdi x\b|\bakun x\b|\bx kpu\b", text):
         platforms = []  # huruf "x" saja belum tentu berarti platform X
-    wants_subang = "subang" in text
-    wants_ri = bool(re.search(r"\bkpu ri\b|\bkpu pusat\b|\bri\b|republik indonesia|nasional", text))
-    owners = {"KPU Kabupaten Subang"} if wants_subang and not wants_ri else (
-        {"KPU RI"} if wants_ri and not wants_subang else {"KPU RI", "KPU Kabupaten Subang"})
+    wants = set()
+    if "subang" in text:
+        wants.add("KPU Kabupaten Subang")
+    if re.search(r"\bjabar\b|jawa barat|provinsi", text):
+        wants.add("KPU Provinsi Jawa Barat")
+    if re.search(r"\bkpu ri\b|\bkpu pusat\b|\bri\b|republik indonesia|nasional", text):
+        wants.add("KPU RI")
+    owners = wants or {"KPU RI", "KPU Provinsi Jawa Barat", "KPU Kabupaten Subang"}
     found = [a for a in SOCIAL_ACCOUNTS if a.owner in owners and (not platforms or a.platform in platforms)]
     missing = [p for p in platforms if not any(a.platform == p for a in found)]
     return found, missing

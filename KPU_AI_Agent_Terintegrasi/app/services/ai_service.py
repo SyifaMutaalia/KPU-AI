@@ -152,6 +152,40 @@ def _text_content(message) -> str:
     return ""
 
 
+def _normalize_citations(answer: str, evidence) -> str:
+    """Rapikan format sitasi yang kadang ditulis model secara berbeda, lalu buang nomor yang tidak ada.
+
+    Contoh: "[1, 2]" / "[1,2]" / "[1-2]" / "【1】" -> "[1][2]". Nomor di luar daftar sumber dan [D..] yang tidak
+    ada di bukti dihapus, asalkan masih ada sitasi lain yang sah; dengan begitu jawaban yang buktinya ada tidak
+    berakhir "belum dapat memastikan" hanya karena satu penanda salah ketik.
+    """
+    if not answer:
+        return answer
+    text = re.sub(r"【\s*(\d+)\s*(?:†[^】]*)?】", r"[\1]", answer)
+
+    def expand(match: re.Match) -> str:
+        nums: list[int] = []
+        for part in re.split(r"\s*,\s*", match.group(1)):
+            if re.fullmatch(r"\d+\s*[-–]\s*\d+", part):
+                a, b = (int(x) for x in re.split(r"\s*[-–]\s*", part))
+                nums.extend(range(a, b + 1) if 0 < b - a < 10 else [a, b])
+            elif part.isdigit():
+                nums.append(int(part))
+        return "".join(f"[{n}]" for n in nums)
+
+    text = re.sub(r"\[(\d+(?:\s*[-–,]\s*\d+)+)\]", expand, text)
+    total = len(evidence.sources)
+    sites = {int(x) for x in re.findall(r"(?<![\w])\[(\d+)\]", text)}
+    docs = set(re.findall(r"\[(D\d+)\]", text))
+    valid_sites = {i for i in sites if 1 <= i <= total}
+    valid_docs = {d for d in docs if d in evidence.review_refs}
+    if (valid_sites or valid_docs) and (valid_sites != sites or valid_docs != docs):
+        text = re.sub(r"(?<![\w])\[(\d+)\]", lambda m: m.group(0) if int(m.group(1)) in valid_sites else "", text)
+        text = re.sub(r"\[(D\d+)\]", lambda m: m.group(0) if m.group(1) in valid_docs else "", text)
+        text = re.sub(r" +([.,;:])", r"\1", text)
+    return text
+
+
 def _citations(answer: str, evidence):
     """Return cited URL indices, internal IDs, and whether they are all valid."""
     sites = {int(x) for x in re.findall(r"(?<![\w])\[(\d+)\]", answer)}
@@ -334,6 +368,10 @@ def _repair_from_evidence(
         "Utamakan sumber berlabel dokumen peraturan bila isinya relevan, sumber web sebagai pelengkap. "
         "Pilih hanya sumber yang isinya benar-benar menjawab pertanyaan; abaikan sumber yang tidak relevan. "
         "Bila sebuah klaim didukung dokumen dan juga situs resmi, cantumkan keduanya, misalnya [1][2]. "
+        "Bila tersedia bukti dokumen peraturan DAN bukti situs atau akun media sosial resmi KPU yang relevan, "
+        "jawaban wajib mengutip minimal satu dari masing-masing jenis. "
+        "Bila beberapa peraturan mengatur hal yang sama, utamakan yang paling baru (tahun terbesar) dan "
+        "sebut peraturan lama hanya bila masih relevan. "
         "Sebutkan keterbatasan bukti paling banyak satu kalimat pendek dan hanya bila memang perlu. "
         "Untuk pertanyaan syarat atau persyaratan, sebutkan dulu syarat utamanya secara lengkap "
         "(misalnya kewarganegaraan dan usia), baru syarat tambahan; jangan meringkas hingga syarat utama hilang. "
@@ -449,7 +487,7 @@ def _social_media_answer(message: str) -> AgentResult | None:
     lines = []
     if accounts:
         lines.append("Berikut akun media sosial resmi yang dapat Anda ikuti untuk pengumuman dan informasi terbaru:")
-        for owner in ("KPU Kabupaten Subang", "KPU RI"):
+        for owner in ("KPU Kabupaten Subang", "KPU Provinsi Jawa Barat", "KPU RI"):
             own = [a for a in accounts if a.owner == owner]
             if own:
                 lines.append(f"\n**{owner}**")
@@ -559,7 +597,7 @@ def _answer_core(message: str, history: list[tuple[str, str]]) -> AgentResult:
     ]
     messages.append(HumanMessage(content=message))
     result = agent.invoke({"messages": messages}, config={"recursion_limit": 16})
-    answer = _text_content(result["messages"][-1])
+    answer = _normalize_citations(_text_content(result["messages"][-1]), evidence)
 
     if _is_nonfactual(message) and not (evidence.retrieved or evidence.web_searched):
         return AgentResult(answer=answer or "Halo! Ada informasi kepemiluan yang ingin ditanyakan?", sources=[], grounded=False)
@@ -577,9 +615,9 @@ def _answer_core(message: str, history: list[tuple[str, str]]) -> AgentResult:
     # sehingga potongan yang paling tepat (mis. tabel lampiran) tidak ikut terambil.
     if message not in getattr(evidence, "doc_queries", []) or _asks_for_decision_text(message):
         tools[0].invoke({"query": message})
-    if _is_current_question(message) and not evidence.web_searched:
-        tools[1].invoke({"query": message})
-    elif not evidence.review_refs and not evidence.sources and not evidence.web_searched:
+    if not evidence.web_searched:
+        # Setiap jawaban sebaiknya membawa rujukan dokumen DAN kanal resmi (situs/media sosial KPU),
+        # jadi pencarian web resmi selalu dijalankan bila agent belum melakukannya.
         tools[1].invoke({"query": message})
     elif evidence.web_searched and not evidence.sources and message not in evidence.web_queries:
         # Kata kunci susunan agent kadang terlalu sempit; ulangi dengan pertanyaan asli pengguna.
@@ -595,7 +633,7 @@ def _answer_core(message: str, history: list[tuple[str, str]]) -> AgentResult:
     # keputusan spesifik. Jangan menganggap abstrak JDIH sebagai naskah lengkap.
     if _asks_for_decision_text(message) and evidence.review_refs and not docs:
         try:
-            doc_answer = _repair_from_evidence(message, evidence, llm, history)
+            doc_answer = _normalize_citations(_repair_from_evidence(message, evidence, llm, history), evidence)
             _, doc_ids, doc_valid = _citations(doc_answer, evidence)
             if doc_valid and doc_ids:
                 logger.info("Agent exact-decision answer used reviewed chunks")
@@ -610,9 +648,13 @@ def _answer_core(message: str, history: list[tuple[str, str]]) -> AgentResult:
         # sebelum menyerah, agar pertanyaan yang sebenarnya terjawab tidak berakhir "belum dapat memastikan".
         for attempt in range(2):
             try:
-                repaired = _repair_from_evidence(message, evidence, llm, history)
+                repaired = _normalize_citations(_repair_from_evidence(message, evidence, llm, history), evidence)
                 valid = _citations(repaired, evidence)[2]
                 logger.info("Grounded synthesis attempt=%s citation valid=%s", attempt + 1, valid)
+                if not valid:
+                    markers = re.findall(r"\[[^\]\n]{0,12}\]", repaired)[:6]
+                    logger.info("Synthesis tanpa sitasi sah: sumber=%s penanda=%s awal=%r",
+                                len(evidence.sources), markers, repaired[:120])
                 if valid:
                     return _finalize(repaired, evidence, message)
             except Exception as exc:

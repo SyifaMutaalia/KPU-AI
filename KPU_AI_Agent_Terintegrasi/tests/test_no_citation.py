@@ -129,8 +129,30 @@ def test_social_media_questions_list_official_accounts_only():
     urls = [s.url for s in result.sources]
     assert "https://www.facebook.com/kpu.subang/" in urls and all("kpu_ri" not in u and "KPURepublik" not in u for u in urls)
     result = service.answer_question("daftar media sosial resmi kpu", [])
-    assert len(result.sources) == 8
+    assert len(result.sources) == 13  # 5 KPU RI + 5 KPU Jabar + 3 KPU Subang
     # kata "x" biasa tidak dianggap platform X, dan pertanyaan biasa tidak terpicu
     assert not service._social_media_answer("syarat pemilih pemula?")
     from app.agent.official_services import social_accounts
     assert social_accounts("kpu subang tahap x apa")[1] == []
+
+
+def test_normalize_citations_fixes_format_and_drops_unknown_numbers():
+    from app.schemas.chat import Source
+    ev = Evidence()
+    ev.sources = [Source(title="PKPU 7/2024", url="https://jdih.kpu.go.id/a.pdf", kind="dokumen"),
+                  Source(title="KPU RI", url="https://www.kpu.go.id/berita/1", kind="web")]
+    fixed = service._normalize_citations("Syarat pemilih WNI [1, 2]. Usia 17 tahun [1-2]. Lain [7].", ev)
+    assert fixed == "Syarat pemilih WNI [1][2]. Usia 17 tahun [1][2]. Lain."
+    assert service._citations(fixed, ev)[2]
+    # tanpa satu pun sitasi sah, teks tidak diubah dan tetap dianggap tidak sah
+    assert not service._citations(service._normalize_citations("Jawaban [9].", ev), ev)[2]
+    assert service._normalize_citations("Isi 【1†sumber】.", ev) == "Isi [1]."
+
+
+def test_kpu_jabar_is_official_source():
+    from app.agent.official_services import official_social_account, social_accounts
+    from app.agent.official_web import is_official_web_url
+    assert is_official_web_url("https://jabar.kpu.go.id/berita/baca/1")
+    assert official_social_account("https://www.instagram.com/kpuprovinsijabar/p/abc/").owner == "KPU Provinsi Jawa Barat"
+    found, missing = social_accounts("instagram kpu jabar apa?")
+    assert [a.handle for a in found] == ["@kpuprovinsijabar"] and missing == []

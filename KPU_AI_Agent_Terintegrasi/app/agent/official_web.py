@@ -17,6 +17,7 @@ from app.schemas.chat import Source
 SEARCH_DOMAINS = [
     "www.kpu.go.id",
     "jdih.kpu.go.id",
+    "jabar.kpu.go.id",
     "kab-subang.kpu.go.id",
     "subang.go.id",
     # Database peraturan pemerintah untuk undang-undang kepemiluan (mis. UU Pemilu, UU Pilkada).
@@ -51,7 +52,7 @@ def is_official_web_url(url: str) -> bool:
         host = (parsed.hostname or "").lower()
         return (
             host
-            in {"kpu.go.id", "www.kpu.go.id", "jdih.kpu.go.id", "kab-subang.kpu.go.id"}
+            in {"kpu.go.id", "www.kpu.go.id", "jdih.kpu.go.id", "jabar.kpu.go.id", "kab-subang.kpu.go.id"}
             or host in GOVERNMENT_LAW_HOSTS
             or host == "subang.go.id"
             or host.endswith(".subang.go.id")
@@ -135,7 +136,8 @@ def search_official_web(query: str) -> tuple[str, list[Source]]:
         input=(
             "Cari informasi resmi berkaitan dengan pertanyaan ini. "
             "Hanya gunakan situs KPU RI (www.kpu.go.id), JDIH KPU (jdih.kpu.go.id), "
-            "KPU Kabupaten Subang (kab-subang.kpu.go.id), subang.go.id beserta subdomainnya, "
+            "KPU Provinsi Jawa Barat (jabar.kpu.go.id), KPU Kabupaten Subang (kab-subang.kpu.go.id), "
+            "subang.go.id beserta subdomainnya, "
             "serta database peraturan pemerintah (peraturan.bpk.go.id, jdih.kemendagri.go.id) "
             "untuk undang-undang kepemiluan seperti UU Pemilu dan UU Pilkada. "
             "Cakupan hanya Pemilu dan Pilkada yang menjadi kewenangan KPU; jangan mencari Pilkades. "
