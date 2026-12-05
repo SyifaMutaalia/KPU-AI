@@ -7,6 +7,16 @@ const SESSION_COOKIE_NAME = 'kpu_session';
 const ADMIN_COOKIE_NAME = 'kpu_admin_session';
 const ADMIN_CSRF_COOKIE_NAME = 'kpu_admin_csrf';
 
+/** Header yang membuktikan permintaan berasal dari BFF ini, plus IP asli pengguna untuk pembatas per-IP di backend.
+ *  Di Vercel, x-real-ip / x-forwarded-for diisi oleh platform sehingga tidak bisa dipalsukan browser. */
+function addBffHeaders(request: NextRequest, headers: Headers): void {
+  const secret = process.env.BFF_SHARED_SECRET;
+  if (!secret) return;
+  const ip = (request.headers.get('x-real-ip') || request.headers.get('x-forwarded-for')?.split(',')[0] || '').trim();
+  headers.set('X-KPU-BFF-Secret', secret);
+  if (ip) headers.set('X-KPU-Client-IP', ip.slice(0, 64));
+}
+
 export function checkRequestOrigin(request: NextRequest): NextResponse | null {
   const origin = request.headers.get('origin');
   const configured = process.env.APP_ORIGIN;
@@ -38,6 +48,7 @@ export async function callFastAPI(
       if (!token) return NextResponse.json({ error: 'Token CSRF belum tersedia. Muat ulang halaman.' }, { status: 403 });
       headers.set('X-CSRF-Token', token);
     }
+    addBffHeaders(request, headers);
     const upstream = await fetch(url, {
       method: options.method ?? 'GET',
       headers,
@@ -94,6 +105,7 @@ export async function callAdminFastAPI(
       if (!token) return NextResponse.json({ error: 'Token CSRF belum tersedia. Muat ulang halaman.' }, { status: 403 });
       headers.set('X-CSRF-Token', token);
     }
+    addBffHeaders(request, headers);
     const upstream = await fetch(url, {
       method: options.method ?? 'GET',
       headers,
@@ -146,6 +158,7 @@ export async function callFastAPIBinary(
     const headers = new Headers({ 'Content-Type': contentType, 'X-CSRF-Token': token });
     const cookie = request.cookies.get(SESSION_COOKIE_NAME)?.value;
     if (cookie) headers.set('Cookie', `${SESSION_COOKIE_NAME}=${cookie}`);
+    addBffHeaders(request, headers);
     const upstream = await fetch(url, {
       method: 'POST', headers, body, cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(60_000),
     });

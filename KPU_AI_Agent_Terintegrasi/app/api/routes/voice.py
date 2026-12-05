@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.security import check_rate_limit, require_csrf
+from app.core.security import check_rate_limit, enforce_public_quota, require_csrf
 from app.db.models import Conversation, Message
 from app.db.session import get_db
 from app.services import voice_service
@@ -30,7 +30,7 @@ def voice_config():
 
 
 @router.post("/tts")
-def speak(payload: SpeakRequest, db: Session = Depends(get_db), sid: str = Depends(require_csrf)):
+def speak(payload: SpeakRequest, request: Request, db: Session = Depends(get_db), sid: str = Depends(require_csrf)):
     """Bacakan jawaban agent. Hanya jawaban yang memang pernah diberikan ke sesi ini yang boleh dibacakan,
     supaya kuota ElevenLabs tidak dipakai untuk teks sembarang."""
     if not voice_service.voice_enabled():
@@ -43,6 +43,7 @@ def speak(payload: SpeakRequest, db: Session = Depends(get_db), sid: str = Depen
     if not owned:
         raise HTTPException(404, "Jawaban tidak ditemukan pada sesi ini.")
     check_rate_limit(db, sid)
+    enforce_public_quota(db, request, "voice")
     try:
         audio = voice_service.synthesize(payload.text)
     except (voice_service.VoiceUnavailable, ValueError, OSError) as exc:
@@ -65,6 +66,7 @@ async def listen(request: Request, db: Session = Depends(get_db), sid: str = Dep
     if len(audio) > get_settings().voice_max_audio_bytes:
         raise HTTPException(413, "Rekaman terlalu panjang. Maksimal sekitar 1 menit.")
     check_rate_limit(db, sid)
+    enforce_public_quota(db, request, "voice")
     try:
         text = voice_service.transcribe(audio, content_type)
     except (voice_service.VoiceUnavailable, OSError) as exc:

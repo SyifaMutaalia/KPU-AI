@@ -137,9 +137,26 @@ def require_password_change_csrf(
     return _validate_admin_csrf(request, context)
 
 
-def consume_rate_limit(db: Session, scope: str, key: str, maximum: int) -> None:
-    now = int(time.time())
-    window = now // 60
+def _window_count(db: Session, scope: str, hashed_key: str, window: int) -> int:
+    return db.scalar(
+        select(AdminRateLimit.count).where(
+            AdminRateLimit.scope == scope,
+            AdminRateLimit.key_hash == hashed_key,
+            AdminRateLimit.window == window,
+        )
+    ) or 0
+
+
+def consume_rate_limit(
+    db: Session,
+    scope: str,
+    key: str,
+    maximum: int,
+    period: int = 60,
+    detail: str = "Terlalu banyak permintaan. Coba lagi nanti.",
+) -> None:
+    """Hitung satu permintaan pada jendela `period` detik; 429 bila melebihi `maximum`."""
+    window = int(time.time()) // period
     hashed_key = _digest(f"{scope}:{key}")
     db.execute(
         delete(AdminRateLimit).where(
@@ -165,23 +182,30 @@ def consume_rate_limit(db: Session, scope: str, key: str, maximum: int) -> None:
         )
     )
     db.execute(statement)
-    count = db.scalar(
-        select(AdminRateLimit.count).where(
-            AdminRateLimit.scope == scope,
-            AdminRateLimit.key_hash == hashed_key,
-            AdminRateLimit.window == window,
-        )
-    )
+    count = _window_count(db, scope, hashed_key, window)
     db.commit()
-    if count is not None and count > maximum:
-        raise HTTPException(
-            status_code=429, detail="Terlalu banyak permintaan. Coba lagi nanti."
-        )
+    if count > maximum:
+        raise HTTPException(status_code=429, detail=detail)
+
+
+def ensure_below_limit(
+    db: Session,
+    scope: str,
+    key: str,
+    maximum: int,
+    period: int,
+    detail: str = "Terlalu banyak percobaan gagal. Coba lagi dalam 15 menit.",
+) -> None:
+    """Tolak (429) bila jumlah kegagalan yang sudah tercatat mencapai `maximum`, tanpa menambah hitungan."""
+    window = int(time.time()) // period
+    if _window_count(db, scope, _digest(f"{scope}:{key}"), window) >= maximum:
+        raise HTTPException(status_code=429, detail=detail)
 
 
 def request_client_key(request: Request) -> str:
-    client = request.client.host if request.client else "unknown"
-    return client[:128]
+    from app.core.security import client_ip
+
+    return client_ip(request)
 
 
 def set_admin_cookie(response: Response, raw: str, max_age: int) -> None:

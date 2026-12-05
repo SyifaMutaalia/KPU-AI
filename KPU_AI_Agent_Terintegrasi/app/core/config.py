@@ -20,6 +20,19 @@ class Settings(BaseSettings):
     max_context_messages: int = Field(default=12, ge=2, le=30)
     admin_login_rate_limit: int = Field(default=8, ge=1, le=60)
     admin_reset_rate_limit: int = Field(default=5, ge=1, le=60)
+    # Batas berbasis IP dan kuota harian global: melindungi biaya OpenAI/ElevenLabs dari skrip yang terus membuat
+    # sesi baru. Bukan batas pertanyaan per pengguna (chat_rate_limit_per_minute di atas tetap).
+    ip_chat_per_minute: int = Field(default=30, ge=1, le=600)
+    ip_chat_per_day: int = Field(default=400, ge=1, le=100_000)
+    global_chat_per_day: int = Field(default=2000, ge=1, le=1_000_000)
+    ip_voice_per_minute: int = Field(default=20, ge=1, le=600)
+    ip_voice_per_day: int = Field(default=300, ge=1, le=100_000)
+    global_voice_per_day: int = Field(default=600, ge=1, le=1_000_000)
+    # Rahasia bersama Next.js (BFF) <-> FastAPI. Bila diisi, backend hanya menerima permintaan dari BFF
+    # (kecuali /health dan callback n8n) dan memercayai IP pengguna yang diteruskan BFF.
+    bff_shared_secret: str = ""
+    admin_login_fail_per_account: int = Field(default=10, ge=1, le=100)
+    admin_reset_code_fail_per_account: int = Field(default=10, ge=1, le=100)
     admin_session_ttl_hours: int = Field(default=12, ge=1, le=168)
     n8n_api_url: str = ""
     n8n_api_key: str = ""

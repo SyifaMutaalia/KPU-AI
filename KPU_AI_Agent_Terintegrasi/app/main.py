@@ -8,8 +8,11 @@ from sqlalchemy.orm import Session
 
 from app.api.routes import admin, chat, conversations, eppid, session, voice
 from app.core.config import get_settings
+from app.core.security import bff_verified
 from app.db.models import Base
 from app.db.session import get_engine
+
+_BFF_EXEMPT = frozenset({"/health", "/api/v1/admin/ingestion/callback", "/api/v1/admin/ingestion/error"})
 
 
 @asynccontextmanager
@@ -36,7 +39,12 @@ def create_app() -> FastAPI:
 
     @app.middleware("http")
     async def add_security_headers(request: Request, call_next):
-        response = await call_next(request)
+        # Bila BFF_SHARED_SECRET diisi, API hanya bisa dipakai lewat server Next.js; akses langsung dari luar
+        # ditolak sehingga pembatas per-IP tidak bisa dilewati. /health dan callback n8n (punya secret sendiri) dikecualikan.
+        if s.bff_shared_secret and request.url.path not in _BFF_EXEMPT and not bff_verified(request):
+            response = JSONResponse({"detail": "Akses langsung ke API tidak diizinkan."}, status_code=403)
+        else:
+            response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Cache-Control"] = "no-store"

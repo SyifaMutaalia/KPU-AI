@@ -22,6 +22,8 @@ Frontend (`ai-agent-kpu`):
 
 Backend (`ai-agent-kpu-api`): sama dengan `.env.example` dengan nilai produksi, antara lain `APP_ENV=production`, `COOKIE_SECURE=true`, `CORS_ORIGINS=["https://ai-agent-kpu.vercel.app"]`, `DATABASE_URL` (Neon), `SESSION_SECRET` acak, `OPENAI_*`, `PINECONE_*`, `INGESTION_CALLBACK_SECRET`, `ADMIN_RETRY_WEBHOOK_URL`, `ADMIN_RETRY_WEBHOOK_SECRET`, `N8N_API_URL`, `N8N_API_KEY`, `ADMIN_RESET_URL`.
 
+**`BFF_SHARED_SECRET`** (keamanan): isi dengan nilai acak yang sama (≥ 32 karakter) di **kedua** project. Setelah itu backend menolak akses langsung dari luar (kecuali `/health` dan callback n8n) dan batas per-IP aktif. Tambahkan variabel ini di kedua project **sebelum** push yang memuat patch keamanan, lalu redeploy keduanya. Lihat [KEAMANAN.md](KEAMANAN.md).
+
 `.vercelignore` di folder backend mencegah frontend, tes, dan data OCR ikut ter-bundle ke fungsi Python.
 
 ## Mengisi Pinecone pertama kali

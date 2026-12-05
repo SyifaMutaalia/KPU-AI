@@ -12,6 +12,7 @@ from datetime import timedelta
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
+from app.core.safety import redact_sensitive
 from app.db.models import ChatIssueLog, utcnow
 
 logger = logging.getLogger(__name__)
@@ -27,7 +28,7 @@ def record_issue(db: Session, *, trace_id: str, kind: str, reason: str, http_sta
                  duration_ms: int, question: str) -> None:
     """Simpan satu kejadian; kegagalan mencatat tidak boleh mengganggu jawaban ke warga."""
     try:
-        excerpt = " ".join(question.split())[:EXCERPT_CHARS]
+        excerpt = redact_sensitive(" ".join(question.split()))[:EXCERPT_CHARS]
         db.add(ChatIssueLog(trace_id=trace_id, kind=kind, reason=reason[:255], http_status=http_status,
                             duration_ms=max(0, duration_ms), question_excerpt=excerpt or None))
         purge_old_excerpts(db)

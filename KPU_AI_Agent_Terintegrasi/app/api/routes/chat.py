@@ -1,12 +1,12 @@
 import logging
 import time
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.safety import contains_sensitive_identifiers
-from app.core.security import check_rate_limit, require_csrf
+from app.core.security import check_rate_limit, enforce_public_quota, require_csrf
 from app.db.models import Conversation, Message
 from app.db.session import get_db
 from app.schemas.chat import ChatRequest, ChatResponse
@@ -19,10 +19,11 @@ logger = logging.getLogger(__name__)
 
 
 @router.post("/chat", response_model=ChatResponse)
-def chat(payload: ChatRequest, db: Session = Depends(get_db), sid: str = Depends(require_csrf)):
+def chat(payload: ChatRequest, request: Request, db: Session = Depends(get_db), sid: str = Depends(require_csrf)):
     if contains_sensitive_identifiers(payload.message):
         raise HTTPException(422, "Jangan masukkan NIK, email, atau nomor telepon. Hapus identitas pribadi dan coba lagi.")
     check_rate_limit(db, sid)
+    enforce_public_quota(db, request, "chat")
     if payload.conversation_id:
         conversation = owned_conversation(db, payload.conversation_id, sid)
     else:

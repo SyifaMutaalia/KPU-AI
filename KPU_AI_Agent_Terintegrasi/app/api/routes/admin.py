@@ -20,6 +20,7 @@ from app.core.admin_security import (
     ADMIN_CSRF_COOKIE,
     clear_admin_cookie,
     consume_rate_limit,
+    ensure_below_limit,
     get_admin_context,
     hash_password,
     request_client_key,
@@ -187,12 +188,17 @@ def login(
     consume_rate_limit(
         db, "login", request_client_key(request), settings.admin_login_rate_limit
     )
+    account = str(payload.email).strip().lower()
+    # Batas per akun dihitung dari percobaan GAGAL saja, sehingga tebakan dari banyak IP tetap terhenti,
+    # sedangkan admin yang memasukkan sandi benar tidak ikut terkunci oleh percobaan yang berhasil.
+    ensure_below_limit(db, "login_fail", account, settings.admin_login_fail_per_account, 900)
     user = db.scalar(select(AdminUser).where(AdminUser.email == payload.email))
     if (
         not user
         or not user.is_active
         or not verify_password(payload.password, user.password_hash)
     ):
+        consume_rate_limit(db, "login_fail", account, 10**6, 900)
         raise HTTPException(
             status_code=401, detail="Email atau kata sandi tidak valid."
         )
@@ -373,6 +379,11 @@ def reset_password(
         consume_rate_limit(
             db, "reset_code", request_client_key(request), get_settings().admin_reset_rate_limit
         )
+        email_key = str(payload.email or "").strip().lower()
+        # Kode 6 digit: maksimal 10 tebakan salah per akun per 15 menit (dari IP mana pun).
+        ensure_below_limit(
+            db, "reset_code_fail", email_key, get_settings().admin_reset_code_fail_per_account, 900
+        )
         account = db.scalar(select(AdminUser).where(AdminUser.email == payload.email))
         digest = _code_digest(account.id, payload.code) if account else "-"
     user_id = db.scalar(
@@ -386,6 +397,9 @@ def reset_password(
         .returning(PasswordResetToken.user_id)
     )
     if not user_id:
+        if not payload.token:
+            db.rollback()
+            consume_rate_limit(db, "reset_code_fail", email_key, 10**6, 900)
         raise HTTPException(
             status_code=400, detail="Token reset tidak valid atau sudah kedaluwarsa."
         )
