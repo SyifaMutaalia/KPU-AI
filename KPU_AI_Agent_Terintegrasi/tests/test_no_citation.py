@@ -147,6 +147,24 @@ def test_normalize_citations_fixes_format_and_drops_unknown_numbers():
     # tanpa satu pun sitasi sah, teks tidak diubah dan tetap dianggap tidak sah
     assert not service._citations(service._normalize_citations("Jawaban [9].", ev), ev)[2]
     assert service._normalize_citations("Isi 【1†sumber】.", ev) == "Isi [1]."
+    # rincian pasal/halaman di dalam kurung sitasi dirapikan menjadi nomor sumber saja
+    assert service._normalize_citations("KPU berwenang menetapkan peserta [1, Pasal 13]. Tugas [2; pasal 12 huruf b].", ev) \
+        == "KPU berwenang menetapkan peserta [1]. Tugas [2]."
+
+
+def test_bpk_copy_is_not_a_kpu_channel(monkeypatch):
+    """Sumber web dari peraturan.bpk.go.id tetap diberi tautan kanal resmi KPU; sumber situs KPU tidak."""
+    from app.schemas.chat import Source
+    bpk = Source(title="UU 7/2017 (BPK)", url="https://peraturan.bpk.go.id/Details/37644", kind="web")
+    kpu = Source(title="KPU RI", url="https://www.kpu.go.id/berita/1", kind="web")
+    for src, expect_extra in ((bpk, True), (kpu, False)):
+        monkeypatch.setattr(service, "_answer_core", lambda m, h, s=src: service.AgentResult(
+            answer="KPU berwenang menetapkan peserta pemilu [1].", sources=[s], grounded=True))
+        urls = [x.url for x in service.answer_question("apa kewenangan kpu?", []).sources]
+        has_kpu = any(service._is_kpu_channel(u) for u in urls[1:])
+        assert has_kpu is expect_extra or (not expect_extra and "https://jdih.kpu.go.id/" in urls)
+    from app.agent.official_services import match_services
+    assert any(s.url == "https://jdih.kpu.go.id/" for s in match_services("apa kewenangan kpu?"))
 
 
 def test_kpu_jabar_is_official_source():

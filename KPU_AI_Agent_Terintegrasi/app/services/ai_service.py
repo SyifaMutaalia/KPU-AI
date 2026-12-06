@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass
+from urllib.parse import urlparse
 
 from app.core.config import get_settings
 from app.schemas.chat import Source
@@ -155,13 +156,16 @@ def _text_content(message) -> str:
 def _normalize_citations(answer: str, evidence) -> str:
     """Rapikan format sitasi yang kadang ditulis model secara berbeda, lalu buang nomor yang tidak ada.
 
-    Contoh: "[1, 2]" / "[1,2]" / "[1-2]" / "【1】" -> "[1][2]". Nomor di luar daftar sumber dan [D..] yang tidak
+    Contoh: "[1, 2]" / "[1,2]" / "[1-2]" / "【1】" -> "[1][2]"; "[1, Pasal 9]" -> "[1]". Nomor di luar daftar sumber dan [D..] yang tidak
     ada di bukti dihapus, asalkan masih ada sitasi lain yang sah; dengan begitu jawaban yang buktinya ada tidak
     berakhir "belum dapat memastikan" hanya karena satu penanda salah ketik.
     """
     if not answer:
         return answer
     text = re.sub(r"【\s*(\d+)\s*(?:†[^】]*)?】", r"[\1]", answer)
+    # "[1, Pasal 9]" / "[D2, hlm. 5]" / "[1; Pasal 13 huruf b]" -> "[1]" / "[D2]": rincian pasal sudah ada di daftar sumber.
+    text = re.sub(r"\[\s*(D?\d+)\s*[,;:]\s*(?:pasal|ayat|huruf|hlm\.?|hal\.?|halaman|bagian|diktum|lampiran|bab)\b[^\]\n]{0,60}\]",
+                  r"[\1]", text, flags=re.I)
 
     def expand(match: re.Match) -> str:
         nums: list[int] = []
@@ -501,6 +505,11 @@ def _social_media_answer(message: str) -> AgentResult | None:
     return AgentResult(answer="\n".join(lines).strip(), sources=social_sources(accounts), grounded=bool(accounts))
 
 
+def _is_kpu_channel(url: str) -> bool:
+    host = (urlparse(url or "").hostname or "").lower()
+    return host == "kpu.go.id" or host.endswith(".kpu.go.id")
+
+
 def answer_question(message: str, history: list[tuple[str, str]]) -> AgentResult:
     """Jawaban agent + tautan layanan resmi KPU/Pemkab yang relevan dengan pertanyaan."""
     if not is_non_kpu_election(message) and (social := _social_media_answer(message)) is not None:
@@ -515,7 +524,10 @@ def answer_question(message: str, history: list[tuple[str, str]]) -> AgentResult
 
     known = {source.url for source in result.sources}
     extra = [service for service in match_services(message) if service.url not in known]
-    has_channel = any(getattr(s, "kind", "web") in ("web", "medsos", "layanan") for s in [*result.sources, *extra])
+    # Salinan peraturan di situs pemerintah lain (mis. peraturan.bpk.go.id) bukan kanal resmi KPU.
+    has_channel = any(getattr(s, "kind", "web") in ("medsos", "layanan")
+                      or (getattr(s, "kind", "web") == "web" and _is_kpu_channel(getattr(s, "url", "")))
+                      for s in [*result.sources, *extra])
     if result.answer != ABSTAIN and result.sources and not has_channel:
         # Setiap jawaban bersumber dokumen juga diberi rujukan kanal resmi KPU untuk informasi lanjutan.
         from app.schemas.chat import Source as _Source
