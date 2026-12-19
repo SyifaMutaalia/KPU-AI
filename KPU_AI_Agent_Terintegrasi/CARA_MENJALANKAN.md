@@ -92,4 +92,4 @@ Catatan: `POST /api/chat` perlu konfigurasi OpenAI; untuk jawaban regulasi yang 
 
 ## Versi framework
 
-Starter awal menggunakan `next@15.2.4`, yang sudah memiliki advisori keamanan. Paket integrasi menargetkan **Next.js 15.5.18 + React 19.2.6**, sesuai rilis keamanan Next.js Mei 2026; sebelum deployment jalankan `npm audit` dan pastikan versi patch masih didukung. Referensi: https://vercel.com/changelog/next-js-may-2026-security-release
+Versi awal frontend menggunakan `next@15.2.4`, yang sudah memiliki advisori keamanan. Paket integrasi menargetkan **Next.js 15.5.18 + React 19.2.6**, sesuai rilis keamanan Next.js Mei 2026; sebelum deployment jalankan `npm audit` dan pastikan versi patch masih didukung. Referensi: https://vercel.com/changelog/next-js-may-2026-security-release

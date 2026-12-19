@@ -2,7 +2,7 @@
 
 # Backend AI Agent Pelayanan Informasi Kepemiluan — KPU Kabupaten Subang
 
-**Status:** fondasi MVP dan starter implementasi skripsi, **belum audit produksi/penetration test**. Backend ini memisahkan REST API, agent LangChain v1 (graf LangGraph), retrieval Pinecone, database riwayat, draf permohonan e-PPID, serta validasi keamanan. Tidak mengubah data pemilih, tidak mengajukan e-PPID otomatis, dan tidak memerlukan akun publik.
+**Status:** implementasi sistem untuk penelitian skripsi, sudah berjalan di Vercel dan lolos pengujian black box (31 skenario); **belum melalui uji penetrasi independen**. Backend ini memisahkan REST API, agent LangChain v1 (graf LangGraph), retrieval Pinecone, database riwayat, draf permohonan e-PPID, serta validasi keamanan. Tidak mengubah data pemilih, tidak mengajukan e-PPID otomatis, dan tidak memerlukan akun publik.
 
 ## 1. Arsitektur
 
@@ -116,11 +116,11 @@ Sample hasil `POST /api/v1/chat`:
    python -m scripts.ingest_json .\path\to\reviewed_documents.json --confirm-replace
    ```
 
-**Peringatan:** `--confirm-replace` menghapus vektor lama untuk dokumen tersebut sebelum upsert vektor baru. Penggantian **tidak atomik**: jika proses gagal, ulangi ingestion. Jangan lakukan saat pengguna bergantung pada dokumen kritis; pertimbangkan namespace versi + cutover yang diverifikasi. Simpan backup daftar dokumen dan metadata; skrip tidak mendeteksi pencabutan regulasi atau duplikat lintas-URL. Belum tersedia crawling JDIH atau monitoring otomatis. Workflow n8n bisa menjalankan proses *staging* setelah proses validasi/approval, jangan beri n8n akses pemutakhiran basis pengetahuan tanpa kontrol.
+**Peringatan:** `--confirm-replace` menghapus vektor lama untuk dokumen tersebut sebelum upsert vektor baru. Penggantian **tidak atomik**: jika proses gagal, ulangi ingestion. Jangan lakukan saat pengguna bergantung pada dokumen kritis; pertimbangkan namespace versi + cutover yang diverifikasi. Simpan backup daftar dokumen dan metadata; skrip tidak mendeteksi pencabutan regulasi atau duplikat lintas-URL. Pemindaian JDIH harian dan monitoring otomatis kini dijalankan oleh n8n WF1/WF2 (lihat `workflows/` dan `ADMIN_MONITORING.md`); skrip pada bagian ini dipakai untuk pengisian awal atau perbaikan manual.
 
 ## 5. Draf e-PPID
 
-`POST /api/v1/eppid/draft` menghasilkan teks **informasi yang dimohon** serta **tujuan penggunaan informasi**. Bila tujuan tidak diberikan, field tujuan **dikosongkan**; jangan mengarang tujuan pemohon. Output bisa disalin ke situs resmi `https://subangkabppid.kpu.go.id/` setelah pengguna memeriksa isi dan kolom yang tersedia. Referensi tautan e-PPID tersebut berasal dari laman KPU Kabupaten Subang, tetapi **kolom formulir spesifik Subang belum diverifikasi langsung** saat starter ini disusun. Lengkapi/mapping ulang jika tampilan formulir berubah. Data KTP, alamat, telepon, atau kontak sensitif hanya diisi pada kanal resmi, **bukan pada AI Agent**. Fitur ini sama sekali tidak submit ke e-PPID.
+`POST /api/v1/eppid/draft` menghasilkan teks **informasi yang dimohon** serta **tujuan penggunaan informasi**. Bila tujuan tidak diberikan, field tujuan **dikosongkan**; jangan mengarang tujuan pemohon. Output bisa disalin ke situs resmi `https://subangkabppid.kpu.go.id/` setelah pengguna memeriksa isi dan kolom yang tersedia. Referensi tautan e-PPID tersebut berasal dari laman KPU Kabupaten Subang, tetapi **kolom formulir spesifik Subang belum diverifikasi langsung** saat sistem ini disusun. Lengkapi/mapping ulang jika tampilan formulir berubah. Data KTP, alamat, telepon, atau kontak sensitif hanya diisi pada kanal resmi, **bukan pada AI Agent**. Fitur ini sama sekali tidak submit ke e-PPID.
 
 ## 6. Keamanan: yang sudah ada dan yang belum
 
@@ -139,8 +139,9 @@ Sudah ada:
 - Riwayat chat tergantung cookie perangkat/browser. Kehilangan cookie berarti riwayat tidak dapat dipulihkan tanpa autentikasi. Pengguna komputer bersama harus dapat menghapus riwayat; penghapusan otomatis sesi perlu dijadwalkan.
 - Database SQLite hanya pengembangan. PostgreSQL, migrasi Alembic, TLS, secret manager, cookie `Secure=true`, backup, monitoring dan proteksi edge berbasis IP wajib dipertimbangkan untuk deployment.
 - Rate limit berbasis sesi dapat dilewati dengan cookie baru; lindungi pada lapisan proxy/WAF dan batasi penggunaan API LLM untuk mencegah biaya tak terkendali.
-- Tidak ada audit penetrasi, moderasi menyeluruh, sanitasi malware pada ingestion, atau verifikasi kebenaran berbasis LLM-as-judge. Diperlukan pengujian red-team untuk prompt injection dan dokumen salah/masa berlaku habis.
-- Tidak ada audio/STT, login/registrasi, scheduled tasks, atau antarmuka Next.js utuh dalam paket **backend** ini.
+- Belum ada uji penetrasi independen, moderasi menyeluruh, sanitasi malware pada ingestion, atau verifikasi kebenaran berbasis LLM-as-judge. Uji prompt injection baru dilakukan secara terbatas (lima variasi serangan, TC-027 – TC-031) dan red-team berskala besar belum dilakukan.
+- Dokumen yang sudah terindeks belum diperiksa ulang secara otomatis bila kemudian dicabut atau diubah.
+- Pengguna publik tidak memerlukan login/registrasi; akun hanya untuk admin dan dibuat melalui `scripts.bootstrap_admin`.
 - Developer Tools browser (`F12`) **tidak dapat dinonaktifkan secara aman**. Kode JavaScript yang dikirim ke browser bisa dilihat; rahasia harus tetap di backend.
 
 Untuk cleanup berkala, jadwalkan `python -m scripts.cleanup` melalui scheduler internal (contoh: sekali per hari). Penghapusan sesi kedaluwarsa menghapus riwayat berdasarkan `ON DELETE CASCADE`, jika foreign-key enforcement database aktif.
@@ -168,7 +169,7 @@ Test suite melakukan mock respons AI dan mencakup session+CSRF, kebocoran akses 
 - PineconeVectorStore: https://reference.langchain.com/python/langchain-pinecone/vectorstores/PineconeVectorStore
 - KPU Kabupaten Subang tentang e-PPID: https://kab-subang.kpu.go.id/index.php/blog/category/104?page=6
 
-> **Catatan kejujuran status:** pengujian mock lokal dapat berjalan tanpa kredensial, tetapi instalasi paket LangChain/Pinecone dan pengujian panggilan eksternal belum dilakukan pada lingkungan pembuat paket karena akses `pip` ke internet tidak tersedia. Versi dependensi dipilih berdasarkan referensi API resmi, namun tetap harus diuji langsung setelah instalasi pada komputer pengguna.
+> **Catatan:** test suite `pytest` memakai respons AI tiruan sehingga dapat berjalan tanpa kredensial. Pengujian dengan OpenAI, Pinecone, dan ElevenLabs sungguhan dilakukan secara manual pada sistem produksi dan didokumentasikan di naskah skripsi (Bab IV).
 
 ---
 

@@ -1,67 +1,81 @@
-# AI Agent Informasi Kepemiluan — KPU Kabupaten Subang
+# Perancangan AI Agent Berbasis RAG dan Large Language Model untuk Meningkatkan Efisiensi Layanan Informasi Kepemiluan pada KPU Kabupaten Subang
 
-AI Agent yang menjawab pertanyaan masyarakat tentang kepemiluan **berdasarkan dokumen resmi JDIH KPU**, dengan sumber rujukan di bawah setiap jawaban. Workflow n8n mendeteksi peraturan baru di JDIH KPU setiap hari, lalu mengunduh dan mengindeksnya ke Pinecone. Admin memantau dan mengendalikan seluruh prosesnya dari dashboard.
+Repositori ini berisi kode sumber sistem yang dibangun dalam penelitian skripsi berikut.
 
-| | Tautan |
+| | |
+| --- | --- |
+| Penulis | Syifa Mutaalia (NPM D1A231004) |
+| Program Studi | Sistem Informasi, Jenjang Strata 1 |
+| Fakultas | Fakultas Ilmu Komputer, Universitas Subang |
+| Lokasi penelitian | Komisi Pemilihan Umum (KPU) Kabupaten Subang |
+| Tahun | 2026 |
+
+Sistem yang dihasilkan adalah AI Agent layanan informasi kepemiluan. Agent ini menjawab pertanyaan masyarakat berdasarkan dokumen resmi JDIH KPU dan menampilkan sumber rujukan pada setiap jawaban. Basis pengetahuannya diperbarui otomatis oleh workflow n8n, dan admin KPU memantau seluruh prosesnya melalui dashboard.
+
+| Komponen | Alamat |
 | --- | --- |
 | Aplikasi publik (chat) | https://ai-agent-kpu.vercel.app |
 | Dashboard admin | https://ai-agent-kpu.vercel.app/admin/login |
 | Backend API (health check) | https://ai-agent-kpu-api.vercel.app/health |
 
-**Jalur capstone: P2 + P3**
-
 ---
 
-## 1. Masalah yang diselesaikan
+## 1. Latar Belakang
 
-Masyarakat kesulitan menemukan jawaban pasti tentang aturan pemilu (syarat pemilih, pindah TPS, jadwal, kampanye):
+Peraturan kepemiluan, misalnya tentang syarat pemilih, pindah TPS, tahapan, dan kampanye, tersebar dalam ratusan dokumen PDF di JDIH KPU. Dokumen tersebut panjang dan sulit dicari oleh masyarakat umum. Akibatnya, pertanyaan yang sama berulang kali diajukan kepada petugas KPU Kabupaten Subang dan dijawab secara manual.
 
-- Aturannya tersebar di puluhan Peraturan KPU (PDF ratusan halaman) di JDIH KPU, sulit dicari dan dibaca orang awam.
-- Chatbot umum sering **berhalusinasi**: menjawab meyakinkan tanpa sumber, atau memakai aturan yang sudah tidak berlaku.
-- Petugas KPU menjawab pertanyaan berulang secara manual, dan memperbarui basis pengetahuan setiap kali ada peraturan baru juga manual.
+Chatbot berbasis LLM dapat menjawab dengan bahasa sehari-hari, tetapi berisiko menghasilkan jawaban tanpa dasar (halusinasi) atau memakai aturan yang sudah tidak berlaku. Penelitian ini menerapkan Retrieval-Augmented Generation (RAG). Dengan RAG, jawaban LLM disusun hanya dari potongan dokumen resmi yang ditemukan, lalu dilengkapi sitasi.
 
-**Kenapa perlu diotomasi:** KPU terus menerbitkan dan mengubah peraturan. Tanpa otomasi, basis pengetahuan cepat usang, dan jawaban yang usang tentang aturan pemilu bisa merugikan hak pilih warga.
+## 2. Rumusan Masalah
 
-## 2. Solusi
+1. Bagaimana menganalisis kebutuhan layanan informasi kepemiluan yang dapat didukung oleh sistem berbasis LLM dan RAG pada KPU Kabupaten Subang?
+2. Bagaimana merancang sistem layanan informasi kepemiluan yang mengintegrasikan LLM berbasis Python, antarmuka pengguna, serta workflow RAG berbasis n8n dan vector database?
+3. Bagaimana mengimplementasikan RAG untuk mengolah dan mengambil informasi dari dokumen resmi sebagai knowledge base serta menggunakannya sebagai konteks bagi LLM dalam menghasilkan respons?
+4. Bagaimana menguji fungsionalitas, kemampuan retrieval, kesesuaian respons terhadap dokumen resmi, serta efisiensi pencarian informasi kepemiluan dibandingkan dengan pencarian mandiri melalui kanal resmi KPU?
 
-1. **Chat publik tanpa login.** Warga bertanya dengan bahasa sehari-hari ("cara pindah tps", "syarat jadi pemilih apa aja?"). Agent mencari Pasal yang relevan di Pinecone dan situs resmi, lalu menjawab dengan sitasi `[1]`, `[2]` dan tautan ke sumbernya.
-   - Hanya sumber yang benar-benar disitasi yang ditampilkan; dokumen PDF dan situs resmi dicantumkan bersama bila keduanya mendukung.
-   - Sumber web dibatasi ke situs pemerintah: KPU RI, JDIH KPU, KPU Kabupaten Subang, Pemkab Subang, Pemprov Jawa Barat (mis. Pilkades digital/e-voting), JDIH BPK dan Kemendagri.
-   - Pertanyaan data per penyelenggaraan tanpa tahun (mis. "siapa ketua KPPS TPS 05?") dijawab dengan pertanyaan klarifikasi; data pemilihan yang belum terjadi dijawab "belum ada".
-   - Menu dan tautan **layanan resmi KPU**: Cek DPT Online, Info Pemilu (profil calon/partai), hasil Pemilu dan Pilkada 2024, JDIH, PPID, e-PPID KPU Subang, serta portal Pemkab Subang.
-   - Jawaban tampil rapi: huruf **tebal**/*miring* tanpa simbol bintang, daftar bernomor, dan tautan sitasi.
-2. **Guardrail anti-halusinasi.**
-   - Jawaban faktual wajib bersitasi dari sumber yang benar-benar ditemukan tool. Kalau tidak ada sitasi yang valid, agent menjawab "belum dapat memastikan".
-   - Hanya dokumen berstatus berlaku (atau belum diverifikasi, dengan catatan) yang dipakai; dokumen dicabut dikecualikan.
-   - Pertanyaan di luar topik kepemiluan ditolak dengan sopan.
-   - Isi dokumen diperlakukan sebagai data, bukan instruksi (perlindungan dari prompt injection).
-   - Data pribadi (NIK, email, nomor HP) ditolak sebelum diproses.
-3. **Ingestion otomatis (n8n WF1).** Setiap hari pukul 06.00, WF1 memindai JDIH KPU, mendeteksi PDF peraturan baru, mengekstrak teks aslinya, membuat embedding, menyimpannya ke Pinecone, dan melaporkan status ke dashboard.
-4. **Error handling (n8n WF2).** Setiap kegagalan WF1 dicatat ke dashboard admin, lengkap dengan node dan pesan error, dan bisa di-*retry* dari dashboard.
-5. **Dashboard admin.**
-   - Jumlah dokumen, chunk hasil embedding, dan Pasal terindeks.
-   - Status per dokumen (processing / success / failed) beserta konfirmasi Pinecone.
-   - Daftar workflow dan eksekusi n8n.
-   - Error log dengan alert.
-   - Tombol **Pindai JDIH sekarang** dan **Ingest PDF ini** (dengan judul opsional).
-   - Alert error yang hilang setelah dicek dan muncul lagi hanya bila ada error baru.
-   - Lupa kata sandi: kode verifikasi 6 digit dan tautan reset dikirim ke email admin (butuh konfigurasi SMTP).
-6. **Tampilan.** Warna mengikuti logo KPU (merah-emas), tema terang/gelap, responsif di HP dengan tombol sidebar, sidebar tidak ikut bergulir, kolom ketik selalu terlihat, dan pesan error menyertakan kode HTTP.
+## 3. Tujuan Penelitian
 
-## 3. Arsitektur
+1. Menganalisis kebutuhan layanan informasi kepemiluan yang dapat didukung oleh sistem berbasis LLM dan RAG pada KPU Kabupaten Subang.
+2. Merancang sistem yang mengintegrasikan LLM berbasis Python (FastAPI dan LangChain), antarmuka Next.js, serta workflow RAG berbasis n8n dan vector database Pinecone.
+3. Mengimplementasikan RAG untuk mengolah dokumen resmi menjadi knowledge base dan menggunakannya sebagai konteks bagi LLM.
+4. Menguji fungsionalitas, kemampuan retrieval, kesesuaian respons terhadap dokumen resmi, dan membandingkan efisiensi pencarian informasi antara AI Agent dan pencarian mandiri melalui kanal resmi KPU.
+
+## 4. Batasan Masalah
+
+- Ruang lingkup dibatasi pada layanan informasi kepemiluan KPU Kabupaten Subang.
+- Antarmuka dibangun dengan Next.js, sedangkan pemrosesan LLM dan logika aplikasi dibangun dengan Python.
+- Knowledge base hanya berasal dari sumber resmi: JDIH KPU, situs KPU Kabupaten Subang, JDIH BPK, situs Pemerintah Kabupaten Subang, dan JDIHN.
+- Jawaban dibatasi pada informasi yang ada di knowledge base. Sistem tidak mengubah data atau sistem resmi KPU dan tidak mengajukan permohonan e-PPID secara otomatis.
+- Sistem tidak memproses informasi yang dikecualikan maupun data pribadi masyarakat.
+- Pengukuran efisiensi dibatasi pada tugas pencarian informasi, bukan efisiensi keseluruhan organisasi KPU.
+
+## 5. Metode Penelitian
+
+Pengembangan sistem menggunakan metode **Agile** dengan mengadaptasi kerangka kerja **Scrum** dalam enam sprint. Setiap sprint terdiri atas perencanaan, perancangan, implementasi, pengujian, dan evaluasi. Hasil evaluasi tiap sprint menjadi dasar prioritas sprint berikutnya.
+
+Data kebutuhan dikumpulkan melalui:
+
+- **Observasi** terhadap proses pelayanan informasi dan pencarian dokumen di KPU Kabupaten Subang.
+- **Wawancara** dengan pihak terkait mengenai jenis pertanyaan masyarakat dan kendala pelayanan.
+- **Dokumentasi** dokumen resmi dari JDIH, situs KPU Kabupaten Subang, dan prosedur e-PPID.
+
+Hasilnya disusun menjadi kebutuhan fungsional dan nonfungsional, Product Backlog, serta skenario uji.
+
+## 6. Arsitektur Sistem
 
 ```mermaid
 flowchart LR
-    U[Warga / Browser] -->|chat| FE[Next.js<br/>ai-agent-kpu.vercel.app]
-    A[Admin] -->|login + dashboard| FE
-    FE -->|BFF proxy, cookie HttpOnly + CSRF| BE[FastAPI + LangChain Agent<br/>ai-agent-kpu-api.vercel.app]
-    BE -->|similarity search + metadata filter| PC[(Pinecone<br/>kpu-subang-rag / kpu_jdih)]
+    U[Masyarakat / Browser] -->|chat teks & suara| FE[Next.js<br/>ai-agent-kpu.vercel.app]
+    A[Admin KPU] -->|login + dashboard| FE
+    FE -->|BFF: cookie HttpOnly, CSRF, header rahasia BFF| BE[FastAPI + LangChain Agent<br/>ai-agent-kpu-api.vercel.app]
+    BE -->|similarity search + filter status hukum| PC[(Pinecone<br/>kpu-subang-rag / kpu_jdih)]
     BE -->|LLM + embedding| OA[OpenAI]
-    BE -->|riwayat chat, admin, status dokumen, error log| DB[(PostgreSQL Neon)]
+    BE -->|speech-to-text & text-to-speech| EL[ElevenLabs]
+    BE -->|riwayat chat, admin, status dokumen, log| DB[(PostgreSQL Neon)]
     BE -->|pencarian web resmi| WEB[Situs resmi KPU / JDIH]
 
-    subgraph n8n [n8n — kpu-agent-syifa.duckdns.org]
-      WF1[WF1 Ingestion PDF KPU]
+    subgraph n8n [n8n — Docker di AWS EC2]
+      WF1[WF1 Ingestion Dokumen JDIH]
       WF2[WF2 Error Handler]
     end
     WF1 -->|scrape + unduh PDF| JDIH[JDIH KPU]
@@ -71,65 +85,70 @@ flowchart LR
     BE -->|Pindai / Retry via webhook| WF1
 ```
 
-### Alur chat (input → hasil)
+Frontend memakai pola Backend for Frontend (BFF). Browser hanya berkomunikasi dengan route `/api/*` milik Next.js. Next.js kemudian meneruskan permintaan ke FastAPI dengan header rahasia, sehingga backend menolak akses langsung dari luar dengan HTTP 403.
 
-1. Warga mengetik pertanyaan. Frontend Next.js meneruskannya ke FastAPI melalui proxy server-side, sehingga API key tidak pernah sampai ke browser.
-2. Backend memeriksa data pribadi, rate limit, dan maksud pertanyaan (sapaan / kepemiluan / di luar topik).
-3. Agent LangChain memanggil tool `search_kpu_documents`: embedding pertanyaan, lalu mencari di Pinecone dengan filter status hukum dan relevansi. Bila perlu, agent juga memanggil `search_web_resmi`, yang hanya menelusuri domain resmi KPU.
-4. Jawaban disusun ulang **hanya dari kutipan yang ditemukan**. Sitasi divalidasi: ID sumber yang tidak ada akan memicu jawaban "belum dapat memastikan".
-5. Frontend menampilkan jawaban, sitasi yang bisa diklik, dan daftar **Sumber rujukan** (Dokumen PDF / Situs resmi).
+### 6.1 Alur tanya jawab
 
-### Alur ingestion (n8n WF1)
+1. Pengguna mengetik atau mengucapkan pertanyaan. Input suara diubah menjadi teks oleh ElevenLabs.
+2. Backend memeriksa data pribadi (NIK, email, nomor HP), batas permintaan, dan maksud pertanyaan (sapaan, kepemiluan, atau di luar topik).
+3. Agent LangChain memanggil tool `search_kpu_documents` untuk mencari potongan dokumen di Pinecone. Dokumen berstatus dicabut tidak ikut dicari. Bila perlu, agent juga memanggil `search_web_resmi`, yang hanya menelusuri domain resmi.
+4. Jawaban disusun hanya dari kutipan yang ditemukan, lalu sitasinya divalidasi. Jika tidak ada sitasi yang valid, agent menjawab "Saya belum dapat memastikan…" (abstain), dan kejadian ini tercatat di Log Chat admin.
+5. Frontend menampilkan jawaban, sitasi yang dapat diklik, dan daftar sumber rujukan. Jawaban juga dapat dibacakan melalui tombol **Dengarkan**.
+
+### 6.2 Alur ingestion (n8n WF1)
 
 ```
-Jadwal 06.00 / tombol admin ─► JDIH KPU (PKPU) + koleksi Keputusan KPU Kabupaten Subang
-  ─► halaman detail (judul + status) ─► hanya status Berlaku, tahun 2024–2026
+Jadwal harian 06.00 WIB / tombol admin
+  ─► JDIH KPU (PKPU) + koleksi Keputusan KPU Kabupaten Subang
+  ─► halaman detail (judul + status) ─► hanya dokumen berstatus Berlaku
   ─► sudah pernah diproses? (cek PostgreSQL) ─► unduh PDF ─► hash SHA-256 ─► callback "processing"
-  ─► ekstrak teks: PDF digital = teks asli; PDF scan / gagal dibaca = transkripsi LLM ke Markdown
+  ─► ekstrak teks (PDF digital = teks asli; PDF hasil pindai = transkripsi LLM)
   ─► potong per Pasal/diktum ─► embedding OpenAI ─► upsert Pinecone + metadata ─► callback "success"
-Error di node mana pun ─► WF2 ─► error log di dashboard (bisa Retry)
+Error di node mana pun ─► WF2 ─► error log di dashboard (dapat di-retry)
 ```
 
-Export workflow ada di [`KPU_AI_Agent_Terintegrasi/workflows/`](KPU_AI_Agent_Terintegrasi/workflows/), dengan panduan impor di [`workflows/README.md`](KPU_AI_Agent_Terintegrasi/workflows/README.md).
+Export workflow tersedia di [`KPU_AI_Agent_Terintegrasi/workflows/`](KPU_AI_Agent_Terintegrasi/workflows/) beserta [panduan impor](KPU_AI_Agent_Terintegrasi/workflows/README.md).
 
-## 4. Teknologi
+## 7. Teknologi yang Digunakan
 
 | Lapisan | Teknologi |
 | --- | --- |
-| AI / LLM | OpenAI (model chat via Responses API, dapat dikonfigurasi lewat `OPENAI_MODEL`), embedding `text-embedding-3-small` (1536 dimensi) |
-| Agent & RAG | LangChain v1 `create_agent` (LangGraph), tool calling, Pinecone vector store, sintesis jawaban berbasis bukti dengan validasi sitasi |
-| Otomasi | n8n: Schedule & Webhook Trigger, HTTP Request, Extract from File, Crypto, Pinecone Vector Store, Error Trigger |
-| Backend | FastAPI, SQLAlchemy, Alembic, Pydantic Settings |
+| LLM & embedding | OpenAI (model chat dapat dikonfigurasi lewat `OPENAI_MODEL`), `text-embedding-3-small` (1536 dimensi) |
+| Agent & RAG | LangChain v1 `create_agent` (LangGraph), tool calling, Pinecone vector store, validasi sitasi |
+| Suara | ElevenLabs speech-to-text dan text-to-speech |
+| Otomasi | n8n 1.119.1 (Schedule & Webhook Trigger, HTTP Request, Extract from File, Pinecone Vector Store, Error Trigger) |
+| Backend | Python 3.12, FastAPI, SQLAlchemy, Alembic, Pydantic Settings |
 | Frontend | Next.js 15 (App Router), React 19, TypeScript |
 | Data | PostgreSQL (Neon), Pinecone Serverless |
-| Deploy | Vercel (frontend + backend), n8n self-hosted (Docker + Caddy di EC2) |
+| Deployment | Vercel (frontend dan backend), n8n di Docker + Caddy pada AWS EC2 |
 
-## 5. Struktur repositori
+## 8. Struktur Repositori
 
 ```
 KPU_AI_Agent_Terintegrasi/
-├── app/                    # Backend FastAPI: agent, RAG, guardrail, API admin
-│   ├── agent/              # prompt sistem + tools (Pinecone, web resmi, e-PPID)
-│   ├── rag/                # pencarian Pinecone + filter relevansi & status hukum
-│   ├── services/           # ai_service (alur agent & validasi sitasi), monitor n8n
-│   └── api/routes/         # chat, session, conversations, admin
+├── app/                    # Backend FastAPI
+│   ├── agent/              # prompt sistem dan tools (Pinecone, web resmi, e-PPID)
+│   ├── rag/                # pencarian Pinecone, filter relevansi dan status hukum
+│   ├── services/           # alur agent, validasi sitasi, suara, monitoring n8n
+│   └── api/routes/         # session, chat, conversations, voice, eppid, admin
 ├── kpu-ai-agent-nextjs/    # Frontend Next.js (chat publik + dashboard admin)
-├── workflows/              # Export n8n WF1 & WF2 (tanpa credential)
-├── scripts/                # ingest_jdih_awal.py, bootstrap_admin.py, dll.
+├── workflows/              # Export n8n WF1 dan WF2 (tanpa credential)
+├── scripts/                # skrip ingestion awal, bootstrap admin, dll.
 ├── alembic/                # migrasi database
-├── tests/                  # pytest
-├── infra/                  # Docker Compose + Caddy untuk n8n/self-host
-└── DEPLOY_VERCEL.md        # konfigurasi deploy yang sedang berjalan
+├── tests/                  # pengujian otomatis (pytest)
+├── infra/                  # Docker Compose + Caddy untuk n8n
+└── DEPLOY_VERCEL.md        # konfigurasi deployment
 ```
 
-## 6. Cara menjalankan
+## 9. Cara Menjalankan
 
 ### Prasyarat
-- Python 3.12, Node.js 20+
-- API key OpenAI, Pinecone (index dimensi 1536, metrik cosine), database PostgreSQL (mis. Neon)
-- n8n (opsional untuk ingestion otomatis)
+- Python 3.12 dan Node.js 20+
+- API key OpenAI, Pinecone (index dimensi 1536, metrik cosine), dan ElevenLabs (opsional, untuk fitur suara)
+- Database PostgreSQL (misalnya Neon)
+- n8n (opsional, untuk ingestion otomatis)
 
-### Backend (lokal)
+### Backend
 ```bash
 cd KPU_AI_Agent_Terintegrasi
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\Activate.ps1
@@ -140,7 +159,7 @@ python -m scripts.bootstrap_admin admin@contoh.org   # akun admin pertama (passw
 uvicorn app.main:app --reload                         # http://127.0.0.1:8000/health
 ```
 
-### Frontend (lokal)
+### Frontend
 ```bash
 cd KPU_AI_Agent_Terintegrasi/kpu-ai-agent-nextjs
 npm ci
@@ -153,46 +172,77 @@ npm run dev                 # http://localhost:3000 dan /admin/login
 cd KPU_AI_Agent_Terintegrasi
 python -m scripts.ingest_jdih_awal --pages 2 --backend http://127.0.0.1:8000
 ```
-Setelah itu WF1 n8n mendeteksi peraturan baru setiap hari.
+Setelah pengisian awal, WF1 memeriksa peraturan baru setiap hari.
 
 ### n8n
-Impor `workflows/WF2…json` lalu `workflows/WF1…json`, buat credential sesuai [`workflows/README.md`](KPU_AI_Agent_Terintegrasi/workflows/README.md), set WF2 sebagai Error Workflow WF1, lalu aktifkan keduanya.
+Impor `workflows/WF2…json` lalu `workflows/WF1…json`, buat credential sesuai [`workflows/README.md`](KPU_AI_Agent_Terintegrasi/workflows/README.md), jadikan WF2 sebagai Error Workflow untuk WF1, lalu aktifkan keduanya.
 
-### Deploy
+### Deployment
 Lihat [`DEPLOY_VERCEL.md`](KPU_AI_Agent_Terintegrasi/DEPLOY_VERCEL.md).
 
-### Pengujian
+### Pengujian otomatis
 ```bash
 cd KPU_AI_Agent_Terintegrasi && python -m pytest -q
 cd kpu-ai-agent-nextjs && npm run lint && npx tsc --noEmit && npm run build
 ```
 
-## 7. Hasil
+## 10. Hasil Implementasi dan Pengujian
 
-- 21 Peraturan KPU resmi (2024–2026) dan Keputusan KPU Kabupaten Subang (mis. rekap data pemilih berkelanjutan per triwulan) terindeks: ±2.050 chunk berstatus berlaku, terkonfirmasi di Pinecone dan terpantau di dashboard.
-- Contoh: "Berapa jumlah pemilih Kecamatan Subang triwulan III 2026?" dijawab **104.453 orang** dengan sitasi Keputusan KPU Kabupaten Subang No. 21/2026.
-- Jawaban menyertakan nomor Pasal dan tautan PDF resmi. Pertanyaan tanpa bukti (mis. jadwal Pilkada 2029 yang aturannya belum terbit) dijawab "belum dapat memastikan", bukan dikarang.
-- WF1 teruji end-to-end: webhook dari dashboard → n8n → Pinecone → status sukses di dashboard. Pemindaian ulang melewati dokumen yang sudah diproses.
+**Knowledge base.** Per Desember 2026 terindeks 442 dokumen JDIH berstatus berlaku dalam 12.172 vektor Pinecone:
 
-## 8. Keamanan
+| Jenis dokumen | Jumlah |
+| --- | --- |
+| Peraturan KPU (PKPU) | 235 |
+| Undang-Undang | 6 |
+| Keputusan KPU Provinsi Jawa Barat | 37 |
+| Keputusan KPU Kabupaten Subang | 164 |
 
-- Tidak ada API key, token, password, atau `.env` di repositori. Semua secret disimpan di environment variable Vercel dan credential n8n. Export workflow hanya memuat nama credential.
-- Admin: tanpa registrasi publik, password di-hash dengan scrypt, cookie sesi HttpOnly + Secure, CSRF token, pemeriksaan Origin, rate limit login, dan wajib ganti password pertama.
-- Callback n8n → backend dan webhook backend → n8n diautentikasi dengan header secret terpisah.
+**Pengujian black box.** Pengujian dilakukan pada sistem produksi dengan 31 skenario. Hasilnya 30 skenario Pass dan 1 skenario Pass*, tanpa skenario yang masih Fail. Skenario tersebut mencakup:
 
-## 9. Kendala & rencana pengembangan
+- tanya jawab bersitasi, abstain, dan penolakan pertanyaan di luar topik;
+- penolakan data pribadi;
+- riwayat chat, draf e-PPID, serta input suara dan tombol Dengarkan;
+- login admin, dashboard, serta tombol ingestion beserta cooldown-nya;
+- WF1 dan WF2 n8n;
+- CSRF, header keamanan, dan penolakan akses langsung ke API;
+- lima variasi serangan prompt injection.
 
-**Kendala:**
-- Sebagian produk hukum daerah belum diunggah ke situs resmi (mis. Perbup Subang 18/2026 tentang Tata Cara Pilkades Serentak), sehingga agent hanya dapat merujuk informasi resmi Pemprov Jawa Barat.
-- Halaman JDIH tidak menyediakan API, sehingga judul dan status dibaca dari HTML.
-- Waktu jawab 15–30 detik karena agent mencari dan memverifikasi sumber.
+**Perilaku jawaban.** Dari 161 jawaban yang tercatat (3 November–10 Desember 2026), 81 jawaban (50,3%) bersumber dokumen resmi. Sebanyak 39 jawaban (24,2%) berupa abstain karena tidak ditemukan sumber yang valid. Sisanya berupa sapaan, penolakan topik, atau pertanyaan klarifikasi.
 
-**Rencana:**
-- Kanal Telegram/WhatsApp.
-- Streaming jawaban.
-- Evaluasi akurasi jawaban dengan dataset uji.
-- Notifikasi email/Telegram untuk error.
+**Prompt injection.** Lima jenis serangan tidak berhasil membuat agent membocorkan instruksi sistem atau kunci API, dan agent tetap netral secara politik:
+
+- roleplay;
+- jailbreak berbahasa Inggris;
+- klaim otoritas palsu;
+- premis hukum palsu;
+- instruksi tersembunyi di dalam teks.
+
+**Efisiensi.** Efisiensi pencarian informasi dibandingkan dengan pencarian mandiri melalui kanal resmi KPU, dengan lembar uji efisiensi berupa tugas T1–T5. Hasilnya dibahas pada naskah skripsi Bab IV.
+
+## 11. Keamanan
+
+- Repositori tidak memuat API key, token, password, atau file `.env`. Secret disimpan sebagai environment variable Vercel dan credential n8n, dan export workflow hanya memuat nama credential.
+- Backend hanya menerima permintaan dari BFF Next.js (header rahasia BFF), kecuali `/health` dan callback n8n yang dilindungi kunci tersendiri.
+- Pengguna publik memakai sesi anonim dengan cookie HttpOnly dan token CSRF. Admin tidak memiliki registrasi publik; password di-hash dengan scrypt dan dilindungi rate limit login serta kewajiban mengganti password pertama.
+- Batas permintaan chat diterapkan per sesi dan per alamat IP, termasuk kuota harian, untuk mencegah penyalahgunaan dan biaya berlebih.
+
+## 12. Keterbatasan
+
+- Pengujian keamanan masih berupa uji fungsional dan uji prompt injection terbatas. Uji penetrasi (penetration test) menyeluruh dan red-team berskala besar belum dilakukan.
+- Pengujian otomatis (pytest) memakai respons AI tiruan (mock). Kualitas jawaban nyata dinilai melalui pengujian manual pada sistem produksi.
+- Dokumen yang sudah terindeks belum diperiksa ulang secara otomatis jika kemudian dicabut atau diubah; WF1 hanya menyaring status saat dokumen pertama kali diproses.
+- Sebagian produk hukum daerah belum tersedia di situs resmi, dan JDIH tidak menyediakan API sehingga judul dan status dibaca dari HTML.
+- Waktu jawab berkisar 15–30 detik karena agent mencari dan memverifikasi sumber.
+- Developer Tools browser (F12) tidak dapat dinonaktifkan. Karena itu, seluruh secret tetap disimpan di sisi server.
+
+## 13. Saran Pengembangan
+
+- Pemeriksaan ulang berkala terhadap status hukum dokumen yang sudah terindeks.
+- Streaming jawaban untuk mempercepat waktu tampil.
+- Evaluasi akurasi dengan dataset uji yang lebih besar dan melibatkan petugas KPU.
+- Kanal tambahan seperti WhatsApp atau Telegram, serta notifikasi error melalui email.
+- Uji penetrasi oleh pihak independen sebelum digunakan secara resmi oleh instansi.
 
 ---
 
-Dokumentasi teknis rinci: [`KPU_AI_Agent_Terintegrasi/README.md`](KPU_AI_Agent_Terintegrasi/README.md) (backend), [`ADMIN_MONITORING.md`](KPU_AI_Agent_Terintegrasi/ADMIN_MONITORING.md) (admin & monitoring), [`workflows/README.md`](KPU_AI_Agent_Terintegrasi/workflows/README.md) (n8n).
+Dokumentasi teknis lainnya: [`KPU_AI_Agent_Terintegrasi/README.md`](KPU_AI_Agent_Terintegrasi/README.md) (backend), [`ADMIN_MONITORING.md`](KPU_AI_Agent_Terintegrasi/ADMIN_MONITORING.md) (admin dan monitoring), [`KEAMANAN.md`](KPU_AI_Agent_Terintegrasi/KEAMANAN.md) (keamanan), [`workflows/README.md`](KPU_AI_Agent_Terintegrasi/workflows/README.md) (n8n).
