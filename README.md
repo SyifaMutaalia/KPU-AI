@@ -1,4 +1,4 @@
-# Perancangan AI Agent Berbasis RAG dan Large Language Model untuk Meningkatkan Efisiensi Layanan Informasi Kepemiluan pada KPU Kabupaten Subang
+# Perancangan AI Agent Berbasis RAG dan Large Language Model untuk Meningkatkan Efektivitas Layanan Informasi Kepemiluan pada KPU Kabupaten Subang
 
 Repositori ini berisi kode sumber sistem yang dibangun dalam penelitian skripsi berikut.
 
@@ -31,7 +31,7 @@ Chatbot berbasis LLM dapat menjawab dengan bahasa sehari-hari, tetapi berisiko m
 1. Bagaimana menganalisis kebutuhan layanan informasi kepemiluan yang dapat didukung oleh sistem berbasis LLM dan RAG pada KPU Kabupaten Subang?
 2. Bagaimana merancang sistem layanan informasi kepemiluan yang mengintegrasikan LLM berbasis Python, antarmuka pengguna, serta workflow RAG berbasis n8n dan vector database?
 3. Bagaimana mengimplementasikan RAG untuk mengolah dan mengambil informasi dari dokumen resmi sebagai knowledge base serta menggunakannya sebagai konteks bagi LLM dalam menghasilkan respons?
-4. Bagaimana menguji fungsionalitas, kemampuan retrieval, kesesuaian respons terhadap dokumen resmi, serta efisiensi pencarian informasi kepemiluan dibandingkan dengan pencarian mandiri melalui kanal resmi KPU?
+4. Bagaimana menguji fungsionalitas, kemampuan retrieval, kesesuaian respons terhadap dokumen resmi, serta efektivitas pencarian informasi kepemiluan dibandingkan dengan pencarian mandiri melalui kanal resmi KPU?
 
 ## 3. Tujuan Penelitian
 
@@ -47,7 +47,7 @@ Chatbot berbasis LLM dapat menjawab dengan bahasa sehari-hari, tetapi berisiko m
 - Knowledge base hanya berasal dari sumber resmi: JDIH KPU, situs KPU Kabupaten Subang, JDIH BPK, situs Pemerintah Kabupaten Subang, dan JDIHN.
 - Jawaban dibatasi pada informasi yang ada di knowledge base. Sistem tidak mengubah data atau sistem resmi KPU dan tidak mengajukan permohonan e-PPID secara otomatis.
 - Sistem tidak memproses informasi yang dikecualikan maupun data pribadi masyarakat.
-- Pengukuran efisiensi dibatasi pada tugas pencarian informasi, bukan efisiensi keseluruhan organisasi KPU.
+- Pengukuran efektivitas dibatasi pada tugas pencarian informasi, bukan keseluruhan organisasi KPU.
 
 ## 5. Metode Penelitian
 
@@ -57,7 +57,7 @@ Data kebutuhan dikumpulkan melalui:
 
 - **Observasi** terhadap proses pelayanan informasi dan pencarian dokumen di KPU Kabupaten Subang.
 - **Wawancara** dengan pihak terkait mengenai jenis pertanyaan masyarakat dan kendala pelayanan.
-- **Dokumentasi** dokumen resmi dari JDIH, situs KPU Kabupaten Subang, dan prosedur e-PPID.
+- **Dokumentasi** dokumen resmi dari JDIH, situs BPK, dan situs KPU Kabupaten Subang.
 
 Hasilnya disusun menjadi kebutuhan fungsional dan nonfungsional, Product Backlog, serta skenario uji.
 
@@ -217,7 +217,7 @@ cd kpu-ai-agent-nextjs && npm run lint && npx tsc --noEmit && npm run build
 - premis hukum palsu;
 - instruksi tersembunyi di dalam teks.
 
-**Efisiensi.** Efisiensi pencarian informasi dibandingkan dengan pencarian mandiri melalui kanal resmi KPU, dengan lembar uji efisiensi berupa tugas T1–T5. Hasilnya dibahas pada naskah skripsi Bab IV.
+**efektivitas.** Dari sisi efektivitas layanan, AI Agent menyediakan alternatif akses informasi kepemiluan melalui mekanisme tanya jawab menggunakan bahasa sehari-hari, pencarian informasi berdasarkan dokumen resmi, serta penyediaan sitasi sumber yang dapat diverifikasi. Sistem juga menyediakan arahan untuk pengajuan permohonan informasi melalui e-PPID sesuai kebutuhan pengguna. Adapun waktu respons sistem tercatat sebesar 0,5–0,6 detik untuk sapaan dan pertanyaan di luar kewenangan serta 22–31 detik untuk pertanyaan berbasis dokumen.
 
 ## 11. Keamanan
 
