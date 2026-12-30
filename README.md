@@ -47,7 +47,7 @@ Chatbot berbasis LLM dapat menjawab dengan bahasa sehari-hari, tetapi berisiko m
 - Knowledge base hanya berasal dari sumber resmi: JDIH KPU, situs KPU Kabupaten Subang, JDIH BPK, situs Pemerintah Kabupaten Subang, dan JDIHN.
 - Jawaban dibatasi pada informasi yang ada di knowledge base. Sistem tidak mengubah data atau sistem resmi KPU dan tidak mengajukan permohonan e-PPID secara otomatis.
 - Sistem tidak memproses informasi yang dikecualikan maupun data pribadi masyarakat.
-- Pengukuran efektivitas dibatasi pada tugas pencarian informasi, bukan keseluruhan organisasi KPU.
+- Pengukuran efektivitas dibatasi pada tugas pencarian informasi, bukan efektivitas keseluruhan organisasi KPU.
 
 ## 5. Metode Penelitian
 
@@ -57,7 +57,7 @@ Data kebutuhan dikumpulkan melalui:
 
 - **Observasi** terhadap proses pelayanan informasi dan pencarian dokumen di KPU Kabupaten Subang.
 - **Wawancara** dengan pihak terkait mengenai jenis pertanyaan masyarakat dan kendala pelayanan.
-- **Dokumentasi** dokumen resmi dari JDIH, situs BPK, dan situs KPU Kabupaten Subang.
+- **Dokumentasi** dokumen resmi dari JDIH, website peraturan BPK, dan website resmi KPU Kabupaten Subang.
 
 Hasilnya disusun menjadi kebutuhan fungsional dan nonfungsional, Product Backlog, serta skenario uji.
 
@@ -238,10 +238,8 @@ cd kpu-ai-agent-nextjs && npm run lint && npx tsc --noEmit && npm run build
 ## 13. Saran Pengembangan
 
 - Pemeriksaan ulang berkala terhadap status hukum dokumen yang sudah terindeks.
-- Streaming jawaban untuk mempercepat waktu tampil.
 - Evaluasi akurasi dengan dataset uji yang lebih besar dan melibatkan petugas KPU.
 - Kanal tambahan seperti WhatsApp atau Telegram, serta notifikasi error melalui email.
-- Uji penetrasi oleh pihak independen sebelum digunakan secara resmi oleh instansi.
 
 ---
 
